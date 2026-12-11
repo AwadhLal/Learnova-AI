@@ -1,8 +1,23 @@
 import { GoogleGenAI } from '@google/genai';
 
+const PRIMARY_MODEL = 'gemini-3.5-flash-lite';
+const GEMINI_FALLBACK_MODELS = ['gemini-3.5-flash', 'gemini-3.6-flash'];
+const DEFAULT_GROQ_MODEL = 'llama-3.3-70b-versatile';
+const DEFAULT_OPENROUTER_MODEL = 'openrouter/free';
+
 // Central API Key resolution
 const getAPIKey = () => {
   const key = process.env.GEMINI_API_KEY;
+  return key && key.trim() !== '' ? key.trim() : null;
+};
+
+const getGroqKey = () => {
+  const key = process.env.GROQ_API_KEY;
+  return key && key.trim() !== '' ? key.trim() : null;
+};
+
+const getOpenRouterKey = () => {
+  const key = process.env.OPENROUTER_API_KEY;
   return key && key.trim() !== '' ? key.trim() : null;
 };
 
@@ -15,57 +30,160 @@ const getAIClient = () => {
   return null;
 };
 
-const PRIMARY_MODEL = 'gemini-3.6-flash';
+export const getActiveModelName = () => {
+  if (getGroqKey()) return process.env.GROQ_MODEL?.trim() || DEFAULT_GROQ_MODEL;
+  if (getOpenRouterKey()) return process.env.OPENROUTER_MODEL?.trim() || DEFAULT_OPENROUTER_MODEL;
+  return process.env.GEMINI_MODEL?.trim() || PRIMARY_MODEL;
+};
+
+const generateOpenAICompatible = async ({ baseUrl, apiKey, model, prompt, providerLabel, extraHeaders = {} }) => {
+  const res = await fetch(`${baseUrl}/chat/completions`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${apiKey}`,
+      ...extraHeaders,
+    },
+    body: JSON.stringify({
+      model,
+      messages: [{ role: 'user', content: prompt }],
+      temperature: 0.7,
+    }),
+  });
+
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const errMsg = data?.error?.message || `HTTP ${res.status}`;
+    const err = new Error(`${providerLabel} Error (${model}): ${errMsg}`);
+    err.statusCode = res.status;
+    throw err;
+  }
+
+  const text = data?.choices?.[0]?.message?.content;
+  if (!text) {
+    throw new Error(`${providerLabel} returned an empty response.`);
+  }
+  return { result: { text }, modelName: model, provider: providerLabel };
+};
 
 /**
- * Centralized Gemini Content Generator
- * Stripped of uncontrolled fallbacks to ensure strict adherence to gemini-2.5-flash
+ * Centralized AI Content Generator
+ * Uses Groq (GROQ_API_KEY) or OpenRouter (OPENROUTER_API_KEY) if configured,
+ * otherwise uses Gemini (GEMINI_API_KEY).
  */
 const generateContentStrict = async (prompt) => {
+  const groqKey = getGroqKey();
+  if (groqKey) {
+    const model = process.env.GROQ_MODEL?.trim() || DEFAULT_GROQ_MODEL;
+    return generateOpenAICompatible({
+      baseUrl: 'https://api.groq.com/openai/v1',
+      apiKey: groqKey,
+      model,
+      prompt,
+      providerLabel: 'Groq AI',
+    });
+  }
+
+  const openRouterKey = getOpenRouterKey();
+  if (openRouterKey) {
+    const model = process.env.OPENROUTER_MODEL?.trim() || DEFAULT_OPENROUTER_MODEL;
+    return generateOpenAICompatible({
+      baseUrl: 'https://openrouter.ai/api/v1',
+      apiKey: openRouterKey,
+      model,
+      prompt,
+      providerLabel: 'OpenRouter AI',
+      extraHeaders: { 'HTTP-Referer': process.env.CLIENT_URL || 'http://localhost:5173', 'X-Title': 'Learnova' },
+    });
+  }
+
   const apiKey = getAPIKey();
   const genAI = getAIClient();
   if (!genAI || !apiKey) {
-    throw new Error('Gemini API Key is not configured. Please set GEMINI_API_KEY in backend/.env file.');
+    const configErr = new Error('No AI API key configured. Set GROQ_API_KEY, OPENROUTER_API_KEY, or GEMINI_API_KEY in backend/.env.');
+    configErr.statusCode = 503;
+    throw configErr;
   }
 
-  const modelName = process.env.GEMINI_MODEL?.trim() || PRIMARY_MODEL;
+  const preferredModel = process.env.GEMINI_MODEL?.trim() || PRIMARY_MODEL;
+  const candidateModels = [preferredModel, ...GEMINI_FALLBACK_MODELS.filter((m) => m !== preferredModel)];
 
-  try {
-    const response = await genAI.models.generateContent({
-      model: modelName,
-      contents: prompt
-    });
-    return { result: response, modelName };
-  } catch (err) {
-    const safeError = err.message || err.toString();
-    console.error(`⚠️ [Gemini AI] Model "${modelName}" failed. HTTP Status/Error:`, safeError.substring(0, 200));
-    throw new Error(`Gemini AI Error with ${modelName}: ${safeError}`);
+  let lastErr;
+  for (const modelName of candidateModels) {
+    try {
+      const response = await genAI.models.generateContent({
+        model: modelName,
+        contents: prompt,
+        config: {
+          thinkingConfig: { thinkingLevel: 'minimal' },
+        },
+      });
+      return { result: response, modelName, provider: 'Gemini AI' };
+    } catch (err) {
+      lastErr = err;
+      const rawMessage = err.message || err.toString();
+      const isRetryable =
+        err.status === 404 ||
+        err.status === 429 ||
+        err.status === 503 ||
+        rawMessage.includes('NOT_FOUND') ||
+        rawMessage.includes('no longer available') ||
+        rawMessage.includes('high demand') ||
+        rawMessage.includes('UNAVAILABLE');
+      if (isRetryable) {
+        console.warn(`⚠️ [Gemini AI] Model "${modelName}" unavailable/busy, trying fallback...`);
+        continue;
+      }
+      break;
+    }
   }
+
+  const modelName = preferredModel;
+  const rawMessage = lastErr?.message || lastErr?.toString() || 'Unknown Gemini error';
+  console.error(`⚠️ [Gemini AI] Model "${modelName}" failed. HTTP Status/Error:`, rawMessage.substring(0, 240));
+
+  let friendlyMessage = `Gemini AI Error with ${modelName}: ${rawMessage}`;
+  let statusCode = lastErr?.status || 500;
+
+  if (rawMessage.includes('free tier is not available for this project') || rawMessage.includes('PERMISSION_DENIED')) {
+    statusCode = 403;
+    friendlyMessage = 'Gemini API access denied for this project: free tier is unavailable. Enable billing, use a personal @gmail.com AI Studio key, or set GROQ_API_KEY in backend/.env.';
+  } else if (rawMessage.includes('API_KEY_INVALID') || rawMessage.includes('API key not valid')) {
+    statusCode = 401;
+    friendlyMessage = 'Invalid GEMINI_API_KEY in backend/.env. Please check or replace it.';
+  }
+
+  const wrappedErr = new Error(friendlyMessage);
+  wrappedErr.statusCode = statusCode;
+  throw wrappedErr;
 };
 
 /**
  * Safe Startup Diagnostics & Connectivity Test
  */
 export const testGeminiConnection = async () => {
+  const groqKey = getGroqKey();
+  const openRouterKey = getOpenRouterKey();
   const apiKey = getAPIKey();
-  const primaryModel = process.env.GEMINI_MODEL || PRIMARY_MODEL;
+  const activeModel = getActiveModelName();
 
-  console.log('🤖 Gemini AI Environment Status:');
-  console.log(`- Gemini API key configured: ${apiKey ? 'YES' : 'NO'}`);
-  console.log(`- Preferred model: ${primaryModel}`);
+  console.log('🤖 AI Provider Environment Status:');
+  console.log(`- Active provider: ${groqKey ? 'Groq' : openRouterKey ? 'OpenRouter' : 'Gemini'}`);
+  console.log(`- API key configured: ${groqKey || openRouterKey || apiKey ? 'YES' : 'NO'}`);
+  console.log(`- Preferred model: ${activeModel}`);
 
-  if (!apiKey) {
-    console.warn('⚠️  Gemini AI Notice: GEMINI_API_KEY is not set in backend/.env');
+  if (!groqKey && !openRouterKey && !apiKey) {
+    console.warn('⚠️  AI Notice: Set GROQ_API_KEY, OPENROUTER_API_KEY, or GEMINI_API_KEY in backend/.env');
     return { success: false, configured: false };
   }
 
   try {
-    const { result, modelName } = await generateContentStrict('Respond with only the single word "ONLINE" to confirm API connectivity.');
+    const { result, modelName, provider } = await generateContentStrict('Respond with only the single word "ONLINE" to confirm API connectivity.');
     const responseText = result.text.trim();
-    console.log(`🎉 ✅ Gemini AI Connected Successfully! Active Working Model: "${modelName}" | Status: "${responseText}"`);
+    console.log(`🎉 ✅ ${provider} Connected Successfully! Active Working Model: "${modelName}" | Status: "${responseText}"`);
     return { success: true, modelName, response: responseText };
   } catch (err) {
-    console.error(`❌ Gemini AI Startup Test Failed: ${err.message}`);
+    console.error(`❌ AI Startup Test Failed: ${err.message}`);
     return { success: false, error: err.message };
   }
 };
@@ -100,7 +218,7 @@ Instruction Mode: ${mode}
     return result.text;
   } catch (err) {
     console.error('Ask AI Tutor Error:', err.message);
-    throw new Error(`Gemini AI Error: ${err.message}`);
+    throw err;
   }
 };
 
@@ -183,16 +301,28 @@ Return ONLY valid JSON object: { "summary": "...", "keyPoints": ["..."], "flashc
  * 5. Admin AI Course Content Generator
  */
 export const generateCourseContent = async ({ title, category, level }) => {
-  const prompt = `Generate JSON course curriculum for title "${title}", category "${category}", level "${level}".
-Return ONLY valid JSON object: { "description": "...", "learningObjectives": ["..."], "requirements": ["..."], "tags": ["..."] }`;
+  const prompt = `Generate a JSON course curriculum outline for title "${title}", category "${category || 'General'}", level "${level}".
+Return ONLY a valid JSON object with this exact structure:
+{
+  "title": "${title}",
+  "subtitle": "Concise 1-sentence subtitle...",
+  "description": "2-3 sentence course overview...",
+  "learningObjectives": ["Objective 1", "Objective 2", "Objective 3", "Objective 4"],
+  "modules": [
+    { "title": "Module 1: ...", "description": "Short module summary" },
+    { "title": "Module 2: ...", "description": "Short module summary" },
+    { "title": "Module 3: ...", "description": "Short module summary" }
+  ],
+  "tags": ["tag1", "tag2", "tag3"]
+}`;
 
   try {
     const { result } = await generateContentStrict(prompt);
     const responseText = result.text;
     const cleanJson = responseText.replace(/```json/g, '').replace(/```/g, '').trim();
     const parsed = JSON.parse(cleanJson);
-    if (parsed.description) return parsed;
-    throw new Error('Parsed response missing description field');
+    if (parsed.title || parsed.description) return parsed;
+    throw new Error('Parsed response missing course content fields');
   } catch (err) {
     console.error('AI Admin Course Content Error:', err.message);
     throw err;

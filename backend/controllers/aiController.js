@@ -1,4 +1,4 @@
-import { askAITutor, generateAIQuiz, generateAIStudyPlan, summarizeLesson, generateCourseContent } from '../services/aiService.js';
+import { askAITutor, generateAIQuiz, generateAIStudyPlan, summarizeLesson, generateCourseContent, getActiveModelName } from '../services/aiService.js';
 import AIConversation from '../models/AIConversation.js';
 import Quiz from '../models/Quiz.js';
 import Question from '../models/Question.js';
@@ -11,6 +11,23 @@ import Course from '../models/Course.js';
 export const askTutorController = async (req, res, next) => {
   try {
     const { message, courseId, lessonId, courseTitle, lessonTitle, topic, mode = 'direct' } = req.body;
+    if (!message || !message.trim()) {
+      return res.status(400).json({ success: false, message: 'Message is required' });
+    }
+
+    if (!req.user) {
+      const aiResponse = await askAITutor({
+        message,
+        context: { courseTitle, lessonTitle, topic },
+        mode,
+        history: [],
+      });
+      return res.json({
+        success: true,
+        reply: aiResponse,
+      });
+    }
+
     const userId = req.user._id;
 
     let conversation = await AIConversation.findOne({ user: userId, course: courseId || null, topic: topic || 'General Study Support' });
@@ -55,6 +72,18 @@ export const generateQuizController = async (req, res, next) => {
 
     const rawQuestions = await generateAIQuiz({ topic, numQuestions, difficulty, questionType });
 
+    if (!req.user) {
+      return res.status(200).json({
+        success: true,
+        quiz: {
+          title: `AI Quiz: ${topic}`,
+          topic,
+          description: `AI-generated practice quiz on ${topic} (${difficulty} difficulty)`,
+          questions: rawQuestions,
+        },
+      });
+    }
+
     const quiz = await Quiz.create({
       title: `AI Quiz: ${topic}`,
       topic,
@@ -98,10 +127,21 @@ export const generateQuizController = async (req, res, next) => {
 export const generateStudyPlanController = async (req, res, next) => {
   try {
     const { goal, examDate, availableHoursPerDay, skillLevel } = req.body;
-    const userId = req.user._id;
-
     const schedule = await generateAIStudyPlan({ goal, examDate, availableHoursPerDay, skillLevel });
 
+    if (!req.user) {
+      return res.status(200).json({
+        success: true,
+        studyPlan: {
+          goal,
+          availableHoursPerDay: Number(availableHoursPerDay) || 2,
+          skillLevel: skillLevel || 'Beginner',
+          schedule,
+        },
+      });
+    }
+
+    const userId = req.user._id;
     const studyPlan = await StudyPlan.create({
       user: userId,
       goal,
@@ -186,8 +226,8 @@ export const getRecommendationsController = async (req, res, next) => {
       success: true,
       weakTopics: uniqueWeak,
       insightMessage: uniqueWeak.length > 0
-        ? `✨ AI Insight: You have room for growth in "${uniqueWeak.join(', ')}". Practice these topics to boost your average score!`
-        : `✨ AI Insight: Excellent work! You're demonstrating steady progress across your active learning paths.`,
+        ? `You have room to improve in "${uniqueWeak.join(', ')}". Practice these topics to raise your quiz average.`
+        : `You are making steady progress across your active courses. Keep going!`,
       recommendations: recommendedCourses,
     });
   } catch (error) {
@@ -219,7 +259,7 @@ export const healthCheckAIController = async (req, res, next) => {
     res.json({
       success: true,
       message: 'Gemini AI integration is fully functional across all platform features!',
-      activeModel: 'gemini-3.6-flash',
+      activeModel: getActiveModelName(),
       testResponse: tutorReply.substring(0, 100) + '...',
     });
   } catch (error) {

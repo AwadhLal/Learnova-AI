@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import API from '../../services/api';
 import { useToast } from '../../context/ToastContext';
-import { Plus, Edit3, Trash2, BookOpen, Layers, Play, Upload, X, Shield, Star, Check, FolderPlus, Tag } from 'lucide-react';
+import { Plus, Edit3, Trash2, Layers, X, Shield, Tag } from 'lucide-react';
 
 const AdminCourseManager = () => {
   const [courses, setCourses] = useState([]);
@@ -34,17 +34,10 @@ const AdminCourseManager = () => {
   const [objectives, setObjectives] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
-  // Module & Lesson Modals
+  // Module Modal
   const [selectedCourseForModules, setSelectedCourseForModules] = useState(null);
   const [moduleModalOpen, setModuleModalOpen] = useState(false);
   const [moduleTitle, setModuleTitle] = useState('');
-
-  const [lessonModalOpen, setLessonModalOpen] = useState(false);
-  const [selectedModuleId, setSelectedModuleId] = useState('');
-  const [lessonTitle, setLessonTitle] = useState('');
-  const [lessonType, setLessonType] = useState('video');
-  const [videoUrl, setVideoUrl] = useState('');
-  const [lessonContent, setLessonContent] = useState('');
 
   useEffect(() => {
     fetchData();
@@ -157,7 +150,6 @@ const AdminCourseManager = () => {
     }
   };
 
-  // CATEGORY MANAGEMENT HANDLERS
   const handleOpenCategoryModal = () => {
     setEditingCategory(null);
     setCatName('');
@@ -244,38 +236,96 @@ const AdminCourseManager = () => {
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-slate-200 dark:border-slate-800 pb-6">
         <div className="space-y-1">
-          <span className="text-xs font-bold text-amber-400 uppercase tracking-wider flex items-center gap-1">
+          <span className="text-xs font-semibold text-amber-700 dark:text-amber-400 uppercase tracking-wider flex items-center gap-1.5">
             <Shield className="w-3.5 h-3.5" /> Admin Control
           </span>
-          <h1 className="text-2xl sm:text-4xl font-black text-white">Course Catalog & Category CRUD</h1>
-          <p className="text-xs text-slate-400">Manage learning paths, course categories, modules, and curriculum content.</p>
+          <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 dark:text-white tracking-tight">
+            Courses & Categories
+          </h1>
+          <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
+            Manage courses, categories, modules, and curriculum content.
+          </p>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2.5 w-full sm:w-auto">
           <button
             onClick={handleOpenCategoryModal}
-            className="px-4 py-3 rounded-2xl glass-panel hover:bg-slate-800 text-amber-300 border-amber-500/30 font-bold text-xs flex items-center gap-2 transition-all"
+            className="flex-1 sm:flex-none px-4 py-2.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 font-semibold text-xs sm:text-sm flex items-center justify-center gap-2 transition-colors"
           >
-            <Tag className="w-4 h-4 text-amber-400" /> Category Manager ({categories.length})
+            <Tag className="w-4 h-4 text-amber-600 dark:text-amber-400" /> Categories ({categories.length})
           </button>
           <button
             onClick={handleOpenCreateCourse}
-            className="px-5 py-3 rounded-2xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs shadow-lg shadow-amber-500/20 flex items-center gap-2 transition-all"
+            className="flex-1 sm:flex-none px-4 py-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs sm:text-sm flex items-center justify-center gap-2 transition-colors"
           >
-            <Plus className="w-4 h-4" /> Create New Course
+            <Plus className="w-4 h-4" /> New Course
           </button>
         </div>
       </div>
 
-      {/* Courses List Table */}
-      <div className="glass-panel rounded-3xl overflow-hidden border-slate-800">
+      {/* Mobile Card List (< md) */}
+      <div className="md:hidden space-y-3">
+        {loading ? (
+          <div className="surface-card p-6 rounded-xl text-center text-sm text-slate-500">Loading courses...</div>
+        ) : courses.length === 0 ? (
+          <div className="surface-card p-6 rounded-xl text-center text-sm text-slate-500">
+            No courses created yet. Tap <strong>New Course</strong> to publish your first course.
+          </div>
+        ) : (
+          courses.map((c) => (
+            <div key={c._id} className="surface-card p-4 rounded-xl space-y-3">
+              <div className="flex items-start gap-3">
+                <img src={c.thumbnail} alt={c.title} className="w-14 h-14 rounded-lg object-cover border border-slate-200 dark:border-slate-700 shrink-0" />
+                <div className="min-w-0 flex-1">
+                  <h4 className="font-semibold text-sm text-slate-900 dark:text-white line-clamp-2">{c.title}</h4>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                    {c.category?.name || 'General'} • {c.level}
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center justify-between text-xs pt-2 border-t border-slate-100 dark:border-slate-800">
+                <div className="space-x-3">
+                  <span className="font-bold text-slate-900 dark:text-white">₹{c.price}</span>
+                  <span className="text-slate-500">{c.enrolledStudentsCount || 0} enrolled</span>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    onClick={() => navigate(`/admin/courses/${c._id}/curriculum`)}
+                    className="p-2 rounded-lg bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300"
+                    title="Manage Curriculum"
+                  >
+                    <Layers className="w-4 h-4" />
+                  </button>
+                  <button
+                    onClick={() => handleOpenEditCourse(c)}
+                    className="p-2 rounded-lg bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300"
+                    title="Edit Course"
+                  >
+                    <Edit3 className="w-4 h-4" />
+                  </button>
+                  <button
+                    onClick={() => handleDeleteCourse(c._id)}
+                    className="p-2 rounded-lg bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300"
+                    title="Delete Course"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+            </div>
+          ))
+        )}
+      </div>
+
+      {/* Desktop Courses Table (md+) */}
+      <div className="hidden md:block surface-card rounded-xl overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead className="bg-slate-900/80 text-slate-400 font-bold border-b border-slate-800 uppercase text-[10px]">
+          <table className="w-full text-left text-xs sm:text-sm">
+            <thead className="bg-slate-50 dark:bg-slate-900 text-slate-500 dark:text-slate-400 font-semibold border-b border-slate-200 dark:border-slate-800 uppercase text-[11px]">
               <tr>
-                <th className="p-4">Course Info</th>
+                <th className="p-4">Course</th>
                 <th className="p-4">Category</th>
                 <th className="p-4">Level</th>
                 <th className="p-4">Price</th>
@@ -283,49 +333,55 @@ const AdminCourseManager = () => {
                 <th className="p-4 text-right">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-800/80">
-              {courses.length === 0 ? (
+            <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+              {loading ? (
                 <tr>
-                  <td colSpan="6" className="p-8 text-center text-slate-400">
-                    No courses created yet. Click <strong className="text-amber-400">"Create New Course"</strong> to publish your first course.
+                  <td colSpan="6" className="p-8 text-center text-slate-500 dark:text-slate-400">
+                    Loading courses...
+                  </td>
+                </tr>
+              ) : courses.length === 0 ? (
+                <tr>
+                  <td colSpan="6" className="p-8 text-center text-slate-500 dark:text-slate-400">
+                    No courses created yet. Click <strong className="text-blue-600">"New Course"</strong> to publish your first course.
                   </td>
                 </tr>
               ) : (
                 courses.map((c) => (
-                  <tr key={c._id} className="hover:bg-slate-900/50 transition-colors">
+                  <tr key={c._id} className="hover:bg-slate-50 dark:hover:bg-slate-900/50 transition-colors">
                     <td className="p-4 flex items-center gap-3">
-                      <img src={c.thumbnail} alt={c.title} className="w-12 h-12 rounded-xl object-cover" />
+                      <img src={c.thumbnail} alt={c.title} className="w-12 h-12 rounded-lg object-cover border border-slate-200 dark:border-slate-700 shrink-0" />
                       <div>
-                        <h4 className="font-bold text-white max-w-xs truncate">{c.title}</h4>
-                        <span className="text-[10px] text-slate-400">{c.modulesCount || 0} Modules</span>
+                        <h4 className="font-semibold text-slate-900 dark:text-white max-w-xs truncate">{c.title}</h4>
+                        <span className="text-xs text-slate-500 dark:text-slate-400">{c.modulesCount || 0} Modules</span>
                       </div>
                     </td>
-                    <td className="p-4 text-slate-300 font-medium">{c.category?.name || 'General'}</td>
+                    <td className="p-4 text-slate-600 dark:text-slate-300 font-medium">{c.category?.name || 'General'}</td>
                     <td className="p-4">
-                      <span className="px-2.5 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 font-bold border border-indigo-500/30 text-[10px]">
+                      <span className="px-2.5 py-0.5 rounded-md bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 font-semibold border border-blue-200 dark:border-blue-800 text-[11px]">
                         {c.level}
                       </span>
                     </td>
-                    <td className="p-4 font-bold text-white">₹{c.price}</td>
-                    <td className="p-4 text-slate-300">{c.enrolledStudentsCount || 0} enrolled</td>
-                    <td className="p-4 text-right space-x-2">
+                    <td className="p-4 font-bold text-slate-900 dark:text-white">₹{c.price}</td>
+                    <td className="p-4 text-slate-600 dark:text-slate-300">{c.enrolledStudentsCount || 0} enrolled</td>
+                    <td className="p-4 text-right space-x-1.5 whitespace-nowrap">
                       <button
                         onClick={() => navigate(`/admin/courses/${c._id}/curriculum`)}
-                        className="p-2 rounded-lg bg-indigo-600/20 text-indigo-300 hover:bg-indigo-600 hover:text-white transition-colors"
+                        className="p-2 rounded-lg bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 hover:bg-blue-600 hover:text-white transition-colors"
                         title="Manage Curriculum"
                       >
                         <Layers className="w-4 h-4" />
                       </button>
                       <button
                         onClick={() => handleOpenEditCourse(c)}
-                        className="p-2 rounded-lg bg-amber-500/20 text-amber-300 hover:bg-amber-500 hover:text-slate-950 transition-colors"
+                        className="p-2 rounded-lg bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 hover:bg-amber-500 hover:text-white transition-colors"
                         title="Edit Course"
                       >
                         <Edit3 className="w-4 h-4" />
                       </button>
                       <button
                         onClick={() => handleDeleteCourse(c._id)}
-                        className="p-2 rounded-lg bg-rose-500/20 text-rose-300 hover:bg-rose-500 hover:text-white transition-colors"
+                        className="p-2 rounded-lg bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 hover:bg-rose-600 hover:text-white transition-colors"
                         title="Delete Course"
                       >
                         <Trash2 className="w-4 h-4" />
@@ -341,42 +397,41 @@ const AdminCourseManager = () => {
 
       {/* CATEGORY MANAGEMENT MODAL */}
       {isCategoryModalOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-4">
-          <div className="glass-panel w-full max-w-2xl rounded-3xl p-6 border-amber-500/40 shadow-2xl space-y-6 max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-              <h3 className="text-base font-bold text-white flex items-center gap-2">
-                <Tag className="w-4 h-4 text-amber-400" /> Category Management
+        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="surface-card w-full max-w-2xl rounded-2xl p-6 shadow-xl space-y-6 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3">
+              <h3 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                <Tag className="w-4 h-4 text-amber-600 dark:text-amber-400" /> Category Management
               </h3>
-              <button onClick={() => setIsCategoryModalOpen(false)} className="text-slate-400 hover:text-white">
+              <button onClick={() => setIsCategoryModalOpen(false)} className="text-slate-400 hover:text-slate-700 dark:hover:text-white">
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            {/* Create/Edit Category Form */}
-            <form onSubmit={handleSaveCategory} className="bg-slate-900/60 p-4 rounded-2xl border border-slate-800 space-y-3">
-              <h4 className="text-xs font-bold text-amber-400">
+            <form onSubmit={handleSaveCategory} className="bg-slate-50 dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800 space-y-3">
+              <h4 className="text-xs font-bold text-slate-700 dark:text-slate-300">
                 {editingCategory ? `Edit Category: ${editingCategory.name}` : 'Add New Category'}
               </h4>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="text-[11px] font-semibold text-slate-300">Category Name *</label>
+                  <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Category Name *</label>
                   <input
                     type="text"
                     required
                     value={catName}
                     onChange={(e) => setCatName(e.target.value)}
-                    placeholder="e.g. Artificial Intelligence"
-                    className="w-full bg-slate-900 border border-slate-800 rounded-xl p-2 text-xs text-white focus:outline-none"
+                    placeholder="e.g. Web Development"
+                    className="w-full bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg p-2 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-blue-600 mt-1"
                   />
                 </div>
                 <div>
-                  <label className="text-[11px] font-semibold text-slate-300">Description</label>
+                  <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Description</label>
                   <input
                     type="text"
                     value={catDescription}
                     onChange={(e) => setCatDescription(e.target.value)}
                     placeholder="Short description..."
-                    className="w-full bg-slate-900 border border-slate-800 rounded-xl p-2 text-xs text-white focus:outline-none"
+                    className="w-full bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg p-2 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-blue-600 mt-1"
                   />
                 </div>
               </div>
@@ -390,7 +445,7 @@ const AdminCourseManager = () => {
                       setCatName('');
                       setCatDescription('');
                     }}
-                    className="px-3 py-1.5 rounded-xl bg-slate-800 text-slate-300 text-xs font-bold"
+                    className="px-3 py-1.5 rounded-lg bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs font-semibold"
                   >
                     Cancel
                   </button>
@@ -398,34 +453,35 @@ const AdminCourseManager = () => {
                 <button
                   type="submit"
                   disabled={catSubmitting}
-                  className="px-4 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs shadow"
+                  className="px-4 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs"
                 >
                   {catSubmitting ? 'Saving...' : editingCategory ? 'Update Category' : 'Create Category'}
                 </button>
               </div>
             </form>
 
-            {/* List of Existing Categories */}
             <div className="space-y-2">
-              <h4 className="text-xs font-bold text-slate-300 uppercase tracking-wider">Active Categories ({categories.length})</h4>
+              <h4 className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+                Active Categories ({categories.length})
+              </h4>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 {categories.map((cat) => (
-                  <div key={cat._id} className="p-3 rounded-xl bg-slate-900/80 border border-slate-800 flex items-center justify-between">
+                  <div key={cat._id} className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex items-center justify-between">
                     <div>
-                      <p className="text-xs font-bold text-white">{cat.name}</p>
-                      <p className="text-[10px] text-slate-400 truncate max-w-[180px]">{cat.description || cat.slug}</p>
+                      <p className="text-xs font-bold text-slate-900 dark:text-white">{cat.name}</p>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate max-w-[180px]">{cat.description || cat.slug}</p>
                     </div>
                     <div className="flex items-center gap-1">
                       <button
                         onClick={() => handleEditCategory(cat)}
-                        className="p-1.5 rounded-lg bg-amber-500/20 text-amber-300 hover:bg-amber-500 hover:text-slate-950 transition-colors"
+                        className="p-1.5 rounded-lg bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 hover:bg-amber-500 hover:text-white transition-colors"
                         title="Edit Category"
                       >
                         <Edit3 className="w-3.5 h-3.5" />
                       </button>
                       <button
                         onClick={() => handleDeleteCategory(cat._id)}
-                        className="p-1.5 rounded-lg bg-rose-500/20 text-rose-300 hover:bg-rose-500 hover:text-white transition-colors"
+                        className="p-1.5 rounded-lg bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 hover:bg-rose-600 hover:text-white transition-colors"
                         title="Delete Category"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
@@ -441,54 +497,54 @@ const AdminCourseManager = () => {
 
       {/* CREATE / EDIT COURSE MODAL */}
       {isCourseModalOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-4">
-          <div className="glass-panel w-full max-w-2xl rounded-3xl p-6 border-amber-500/40 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-              <h3 className="text-base font-bold text-white">
+        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="surface-card w-full max-w-2xl rounded-2xl p-6 shadow-xl space-y-4 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3">
+              <h3 className="text-base font-bold text-slate-900 dark:text-white">
                 {editingCourse ? 'Edit Course' : 'Create New Course'}
               </h3>
-              <button onClick={() => setIsCourseModalOpen(false)} className="text-slate-400 hover:text-white">
+              <button onClick={() => setIsCourseModalOpen(false)} className="text-slate-400 hover:text-slate-700 dark:hover:text-white">
                 <X className="w-5 h-5" />
               </button>
             </div>
 
             <form onSubmit={handleSaveCourse} className="space-y-4">
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-slate-300">Course Title *</label>
+                <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">Course Title *</label>
                 <input
                   type="text"
                   required
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
                   placeholder="e.g. Master Full-Stack MERN 2026"
-                  className="w-full bg-slate-900 border border-slate-800 rounded-xl p-2.5 text-xs text-white focus:outline-none"
+                  className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 focus:border-blue-600 rounded-lg p-2.5 text-sm text-slate-900 dark:text-white focus:outline-none"
                 />
               </div>
 
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-slate-300">Subtitle / Short Catchphrase</label>
+                <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">Subtitle</label>
                 <input
                   type="text"
                   value={subtitle}
                   onChange={(e) => setSubtitle(e.target.value)}
                   placeholder="Build production web apps with React & Node"
-                  className="w-full bg-slate-900 border border-slate-800 rounded-xl p-2.5 text-xs text-white focus:outline-none"
+                  className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 focus:border-blue-600 rounded-lg p-2.5 text-sm text-slate-900 dark:text-white focus:outline-none"
                 />
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div className="space-y-1">
                   <div className="flex items-center justify-between">
-                    <label className="text-xs font-semibold text-slate-300">Category *</label>
+                    <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">Category *</label>
                     {categories.length === 0 && (
-                      <span className="text-[10px] text-amber-400 font-bold">No categories!</span>
+                      <span className="text-[10px] text-amber-600 font-bold">No categories!</span>
                     )}
                   </div>
                   <select
                     value={categoryId}
                     onChange={(e) => setCategoryId(e.target.value)}
                     required
-                    className="w-full bg-slate-900 border border-slate-800 rounded-xl p-2.5 text-xs text-white focus:outline-none"
+                    className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg p-2.5 text-sm text-slate-900 dark:text-white focus:outline-none"
                   >
                     {categories.length === 0 ? (
                       <option value="">No categories available</option>
@@ -501,11 +557,11 @@ const AdminCourseManager = () => {
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-xs font-semibold text-slate-300">Level</label>
+                  <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">Level</label>
                   <select
                     value={level}
                     onChange={(e) => setLevel(e.target.value)}
-                    className="w-full bg-slate-900 border border-slate-800 rounded-xl p-2.5 text-xs text-white focus:outline-none"
+                    className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg p-2.5 text-sm text-slate-900 dark:text-white focus:outline-none"
                   >
                     <option value="Beginner">Beginner</option>
                     <option value="Intermediate">Intermediate</option>
@@ -514,34 +570,34 @@ const AdminCourseManager = () => {
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-xs font-semibold text-slate-300">Price (INR)</label>
+                  <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">Price (INR)</label>
                   <input
                     type="number"
                     required
                     value={price}
                     onChange={(e) => setPrice(e.target.value)}
-                    className="w-full bg-slate-900 border border-slate-800 rounded-xl p-2.5 text-xs text-white focus:outline-none"
+                    className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg p-2.5 text-sm text-slate-900 dark:text-white focus:outline-none"
                   />
                 </div>
               </div>
 
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-slate-300">Course Thumbnail Image</label>
+                <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">Course Thumbnail Image</label>
                 <input
                   type="file"
                   accept="image/*"
                   onChange={(e) => setThumbnailFile(e.target.files[0])}
-                  className="w-full text-xs text-slate-400 file:mr-4 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-amber-500 file:text-slate-950 hover:file:bg-amber-400"
+                  className="w-full text-xs text-slate-500 dark:text-slate-400 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-blue-600 file:text-white hover:file:bg-blue-700"
                 />
               </div>
 
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-slate-300">Full Description</label>
+                <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">Full Description</label>
                 <textarea
                   rows={4}
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
-                  className="w-full bg-slate-900 border border-slate-800 rounded-xl p-2.5 text-xs text-white focus:outline-none"
+                  className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 focus:border-blue-600 rounded-lg p-2.5 text-sm text-slate-900 dark:text-white focus:outline-none"
                 />
               </div>
 
@@ -549,7 +605,7 @@ const AdminCourseManager = () => {
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs shadow-lg shadow-amber-500/20 transition-all disabled:opacity-50"
+                  className="w-full py-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold text-sm transition-colors disabled:opacity-50"
                 >
                   {submitting ? 'Saving...' : editingCourse ? 'Save Changes' : 'Create Course'}
                 </button>
@@ -561,33 +617,33 @@ const AdminCourseManager = () => {
 
       {/* MODULE MODAL */}
       {moduleModalOpen && selectedCourseForModules && (
-        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-4">
-          <div className="glass-panel w-full max-w-lg rounded-3xl p-6 border-indigo-500/40 shadow-2xl space-y-4">
-            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-              <h3 className="text-sm font-bold text-white">
+        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="surface-card w-full max-w-lg rounded-2xl p-6 shadow-xl space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3">
+              <h3 className="text-sm font-bold text-slate-900 dark:text-white">
                 Add Module to: {selectedCourseForModules.title}
               </h3>
-              <button onClick={() => setModuleModalOpen(false)} className="text-slate-400 hover:text-white">
+              <button onClick={() => setModuleModalOpen(false)} className="text-slate-400 hover:text-slate-700 dark:hover:text-white">
                 <X className="w-5 h-5" />
               </button>
             </div>
 
             <form onSubmit={handleCreateModule} className="space-y-4">
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-slate-300">Module Title</label>
+                <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">Module Title</label>
                 <input
                   type="text"
                   required
                   placeholder="e.g. Module 1: REST API & Auth"
                   value={moduleTitle}
                   onChange={(e) => setModuleTitle(e.target.value)}
-                  className="w-full bg-slate-900 border border-slate-800 rounded-xl p-2.5 text-xs text-white focus:outline-none"
+                  className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg p-2.5 text-sm text-slate-900 dark:text-white focus:outline-none"
                 />
               </div>
 
               <button
                 type="submit"
-                className="w-full py-3 rounded-xl bg-indigo-600 text-white font-bold text-xs shadow-lg shadow-indigo-600/30"
+                className="w-full py-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold text-sm"
               >
                 Add Module
               </button>

@@ -13,12 +13,16 @@ export const getCourses = async (req, res, next) => {
 
     const query = { isPublished: true };
 
-    if (category) {
-      const catObj = await Category.findOne({ slug: category });
-      if (catObj) query.category = catObj._id;
+    if (category && category !== 'all') {
+      if (category.match(/^[0-9a-fA-F]{24}$/)) {
+        query.category = category;
+      } else {
+        const catObj = await Category.findOne({ slug: category }).select('_id').lean();
+        if (catObj) query.category = catObj._id;
+      }
     }
 
-    if (level && level !== 'All') {
+    if (level && level !== 'All' && level !== 'all') {
       query.level = level;
     }
 
@@ -44,14 +48,16 @@ export const getCourses = async (req, res, next) => {
 
     const skip = (Number(page) - 1) * Number(limit);
 
-    const courses = await Course.find(query)
-      .populate('category', 'name slug icon')
-      .populate('instructor', 'name avatar bio')
-      .sort(sortOptions)
-      .skip(skip)
-      .limit(Number(limit));
-
-    const total = await Course.countDocuments(query);
+    const [courses, total] = await Promise.all([
+      Course.find(query)
+        .populate('category', 'name slug icon')
+        .populate('instructor', 'name avatar bio')
+        .sort(sortOptions)
+        .skip(skip)
+        .limit(Number(limit))
+        .lean(),
+      Course.countDocuments(query),
+    ]);
 
     res.json({
       success: true,
@@ -87,23 +93,28 @@ export const getCourseBySlugOrId = async (req, res, next) => {
       return res.status(404).json({ success: false, message: 'Course not found' });
     }
 
-    // Fetch modules & lessons for this course
-    const modules = await Module.find({ course: course._id }).sort({ order: 1 });
-    const modulesWithLessons = await Promise.all(
-      modules.map(async (mod) => {
-        const lessons = await Lesson.find({ module: mod._id }).sort({ order: 1 });
-        return {
-          ...mod.toObject(),
-          lessons,
-        };
-      })
-    );
+    // Fetch modules, lessons & reviews in parallel (avoids N+1 queries)
+    const [modules, allLessons, reviews] = await Promise.all([
+      Module.find({ course: course._id }).sort({ order: 1 }).lean(),
+      Lesson.find({ course: course._id }).sort({ order: 1 }).lean(),
+      Review.find({ course: course._id })
+        .populate('user', 'name avatar')
+        .sort({ createdAt: -1 })
+        .limit(10)
+        .lean(),
+    ]);
 
-    // Fetch reviews
-    const reviews = await Review.find({ course: course._id })
-      .populate('user', 'name avatar')
-      .sort({ createdAt: -1 })
-      .limit(10);
+    const lessonsByModule = new Map();
+    for (const les of allLessons) {
+      const key = les.module.toString();
+      if (!lessonsByModule.has(key)) lessonsByModule.set(key, []);
+      lessonsByModule.get(key).push(les);
+    }
+
+    const modulesWithLessons = modules.map((mod) => ({
+      ...mod,
+      lessons: lessonsByModule.get(mod._id.toString()) || [],
+    }));
 
     res.json({
       success: true,

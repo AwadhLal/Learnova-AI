@@ -61,24 +61,13 @@ export const testCloudinaryConnection = async () => {
   try {
     const pingResult = await cloudinary.api.ping();
     console.log(`☁️  Cloudinary API Ping Response: ${pingResult?.status || 'ok'}`);
+    return { success: true };
   } catch (err) {
     console.error('☁️  Cloudinary API Ping Failed:', {
       message: err.message,
       http_code: err.http_code,
       name: err.name,
     });
-  }
-
-  // Perform ONE test upload with a 1x1 transparent PNG buffer to capture exact upload response
-  console.log('🧪 Performing ONE authenticated Cloudinary upload test...');
-  const testBuffer = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
-
-  try {
-    const testUrl = await uploadToCloudinary(testBuffer, 'test_diagnostics');
-    console.log('✅ Cloudinary Test Upload SUCCESSFUL!');
-    return { success: true, url: testUrl };
-  } catch (err) {
-    console.error('❌ Cloudinary Test Upload FAILED!');
     return { success: false, error: err };
   }
 };

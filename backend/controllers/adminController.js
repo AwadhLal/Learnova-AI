@@ -9,49 +9,54 @@ import Announcement from '../models/Announcement.js';
 // @route GET /api/admin/dashboard
 export const getDashboardStats = async (req, res, next) => {
   try {
-    const totalStudents = await User.countDocuments({ role: 'student' });
-    const totalCourses = await Course.countDocuments();
-    const totalEnrollments = await Enrollment.countDocuments();
-
-    // Total Revenue
-    const successfulPayments = await Payment.find({ status: 'successful' });
-    const totalRevenue = successfulPayments.reduce((acc, p) => acc + (p.amount || 0), 0);
-
-    // Active Students (logged in last 30 days)
     const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
-    const activeStudents = await User.countDocuments({ role: 'student', lastLoginDate: { $gte: thirtyDaysAgo } });
 
-    // Real Quiz Stats
-    const quizAttempts = await QuizAttempt.find();
-    const avgScore = quizAttempts.length > 0
-      ? Math.round(quizAttempts.reduce((acc, a) => acc + (a.score || 0), 0) / quizAttempts.length)
-      : 0;
+    const [
+      totalStudents,
+      totalCourses,
+      totalEnrollments,
+      activeStudents,
+      completedEnrollments,
+      revenueAgg,
+      quizAgg,
+      userGrowthAgg,
+      revenueGrowthAgg,
+    ] = await Promise.all([
+      User.countDocuments({ role: 'student' }),
+      Course.countDocuments(),
+      Enrollment.countDocuments(),
+      User.countDocuments({ role: 'student', lastLoginDate: { $gte: thirtyDaysAgo } }),
+      Enrollment.countDocuments({ status: 'completed' }),
+      Payment.aggregate([
+        { $match: { status: 'successful' } },
+        { $group: { _id: null, total: { $sum: '$amount' } } },
+      ]),
+      QuizAttempt.aggregate([
+        { $group: { _id: null, avgScore: { $avg: '$score' } } },
+      ]),
+      User.aggregate([
+        { $match: { role: 'student' } },
+        {
+          $group: {
+            _id: { $dateToString: { format: '%b', date: '$createdAt' } },
+            students: { $sum: 1 },
+          },
+        },
+      ]),
+      Payment.aggregate([
+        { $match: { status: 'successful' } },
+        {
+          $group: {
+            _id: { $dateToString: { format: '%b', date: '$createdAt' } },
+            revenue: { $sum: '$amount' },
+          },
+        },
+      ]),
+    ]);
 
-    // Real Course Completion Rate
-    const completedEnrollments = await Enrollment.countDocuments({ status: 'completed' });
+    const totalRevenue = revenueAgg[0]?.total || 0;
+    const avgScore = quizAgg[0]?.avgScore ? Math.round(quizAgg[0].avgScore) : 0;
     const completionRate = totalEnrollments > 0 ? Math.round((completedEnrollments / totalEnrollments) * 100) : 0;
-
-    // Dynamic Monthly User Growth from MongoDB
-    const userGrowthAgg = await User.aggregate([
-      { $match: { role: 'student' } },
-      {
-        $group: {
-          _id: { $dateToString: { format: '%b', date: '$createdAt' } },
-          students: { $sum: 1 }
-        }
-      }
-    ]);
-
-    // Dynamic Monthly Revenue Growth from MongoDB
-    const revenueGrowthAgg = await Payment.aggregate([
-      { $match: { status: 'successful' } },
-      {
-        $group: {
-          _id: { $dateToString: { format: '%b', date: '$createdAt' } },
-          revenue: { $sum: '$amount' }
-        }
-      }
-    ]);
 
     const userGrowth = userGrowthAgg.length > 0
       ? userGrowthAgg.map(item => ({ month: item._id, students: item.students }))
@@ -97,20 +102,31 @@ export const getAllStudents = async (req, res, next) => {
     }
 
     const skip = (Number(page) - 1) * Number(limit);
-    const students = await User.find(query).sort({ createdAt: -1 }).skip(skip).limit(Number(limit));
-    const total = await User.countDocuments(query);
+    const [students, total] = await Promise.all([
+      User.find(query).select('-password').sort({ createdAt: -1 }).skip(skip).limit(Number(limit)).lean(),
+      User.countDocuments(query),
+    ]);
 
-    const studentsWithStats = await Promise.all(
-      students.map(async (st) => {
-        const enrollmentsCount = await Enrollment.countDocuments({ user: st._id });
-        const quizCount = await QuizAttempt.countDocuments({ user: st._id });
-        return {
-          ...st.toObject(),
-          enrollmentsCount,
-          quizCount,
-        };
-      })
-    );
+    const studentIds = students.map((s) => s._id);
+    const [enrollmentCounts, quizCounts] = await Promise.all([
+      Enrollment.aggregate([
+        { $match: { user: { $in: studentIds } } },
+        { $group: { _id: '$user', count: { $sum: 1 } } },
+      ]),
+      QuizAttempt.aggregate([
+        { $match: { user: { $in: studentIds } } },
+        { $group: { _id: '$user', count: { $sum: 1 } } },
+      ]),
+    ]);
+
+    const enrollmentMap = new Map(enrollmentCounts.map((e) => [e._id.toString(), e.count]));
+    const quizMap = new Map(quizCounts.map((q) => [q._id.toString(), q.count]));
+
+    const studentsWithStats = students.map((st) => ({
+      ...st,
+      enrollmentsCount: enrollmentMap.get(st._id.toString()) || 0,
+      quizCount: quizMap.get(st._id.toString()) || 0,
+    }));
 
     res.json({
       success: true,

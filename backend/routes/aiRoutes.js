@@ -9,16 +9,16 @@ import {
   adminGenerateContentController,
   healthCheckAIController,
 } from '../controllers/aiController.js';
-import { protect, authorize } from '../middleware/authMiddleware.js';
+import { protect, optionalProtect, authorize } from '../middleware/authMiddleware.js';
 
 const router = express.Router();
 
 router.get('/health-check', healthCheckAIController);
-router.post('/tutor', protect, askTutorController);
-router.post('/generate-quiz', protect, generateQuizController);
-router.post('/study-plan', protect, generateStudyPlanController);
+router.post('/tutor', optionalProtect, askTutorController);
+router.post('/generate-quiz', optionalProtect, generateQuizController);
+router.post('/study-plan', optionalProtect, generateStudyPlanController);
 router.get('/study-plan/my', protect, getMyStudyPlan);
-router.post('/summarize', protect, summarizeLessonController);
+router.post('/summarize', optionalProtect, summarizeLessonController);
 router.get('/recommendations', protect, getRecommendationsController);
 
 // Admin AI Tool

@@ -6,34 +6,26 @@ import { useToast } from '../context/ToastContext';
 import {
   Play,
   CheckCircle2,
-  ChevronRight,
-  Bot,
+  MessageSquare,
   Send,
-  Sparkles,
   BookOpen,
   FileText,
   HelpCircle,
-  Award,
   ArrowLeft,
-  ArrowRight,
   Save,
-  Clock,
-  Menu,
   X,
-  Star,
-  ExternalLink
+  ExternalLink,
+  Loader2
 } from 'lucide-react';
 
 const getVideoEmbedUrl = (url) => {
   if (!url) return '';
-  
-  // YouTube matches
+
   const ytMatch = url.match(/(?:youtube\.com\/(?:[^\/]+\/.+\/|(?:v|e(?:mbed)?)\/|.*[?&]v=)|youtu\.be\/|youtube\.com\/shorts\/)([^"&?\/\s]{11})/i);
   if (ytMatch && ytMatch[1]) {
     return `https://www.youtube.com/embed/${ytMatch[1]}`;
   }
 
-  // Vimeo matches
   const vimeoMatch = url.match(/(?:vimeo\.com\/|player\.vimeo\.com\/video\/)([0-9]+)/i);
   if (vimeoMatch && vimeoMatch[1]) {
     return `https://player.vimeo.com/video/${vimeoMatch[1]}`;
@@ -53,19 +45,18 @@ const LearningPlayerPage = () => {
   const [activeLesson, setActiveLesson] = useState(null);
   const [completedLessons, setCompletedLessons] = useState([]);
   const [progressPercentage, setProgressPercentage] = useState(0);
+  const [notesByLesson, setNotesByLesson] = useState({});
   const [notes, setNotes] = useState('');
   const [loading, setLoading] = useState(true);
 
-  // Mobile View Tab State: 'curriculum' | 'content' | 'ai-tutor'
   const [mobileTab, setMobileTab] = useState('content');
 
-  // AI Tutor State
+  // Study Tutor State
   const [aiInput, setAiInput] = useState('');
   const [aiMode, setAiMode] = useState('direct');
   const [aiMessages, setAiMessages] = useState([]);
   const [aiLoading, setAiLoading] = useState(false);
 
-  // Center Tab State: 'lesson' | 'notes'
   const [centerTab, setCenterTab] = useState('lesson');
 
   // Quiz Modal State
@@ -95,6 +86,11 @@ const LearningPlayerPage = () => {
         if (progRes.data.success) {
           setCompletedLessons(progRes.data.progress?.completedLessons || []);
           setProgressPercentage(progRes.data.progress?.percentage || 0);
+          const map = {};
+          (progRes.data.notes || []).forEach((n) => {
+            if (n.lesson) map[n.lesson] = n.content;
+          });
+          setNotesByLesson(map);
         }
       } catch (err) {
         console.warn('Learning player fetch error:', err.message);
@@ -108,10 +104,11 @@ const LearningPlayerPage = () => {
 
   useEffect(() => {
     if (activeLesson && course) {
+      setNotes(notesByLesson[activeLesson._id] || '');
       setAiMessages([
         {
           role: 'assistant',
-          content: `Hi ${user?.name || 'Student'}! 👋 I am tuned into **${course.title}** -> **${activeLesson.title}**. Ask me any doubt or select a mode below!`
+          content: `Hi ${user?.name || 'Student'}, I'm ready to help with ${course.title} — ${activeLesson.title}. Ask a question or pick an explanation mode above.`
         }
       ]);
     }
@@ -125,9 +122,14 @@ const LearningPlayerPage = () => {
         lessonId: activeLesson._id
       });
       if (res.data.success) {
-        addToast('Lesson marked as complete! 🎉', 'success');
-        setCompletedLessons(res.data.completedLessons || []);
-        setProgressPercentage(res.data.progress?.percentage || res.data.percentage || 0);
+        const updatedProgress = res.data.progress;
+        setCompletedLessons(updatedProgress?.completedLessons || []);
+        setProgressPercentage(updatedProgress?.percentage || 0);
+        if (res.data.certificate) {
+          addToast(`Course completed! Certificate issued: ${res.data.certificate.certificateCode}`, 'success', 6000);
+        } else {
+          addToast('Lesson marked as complete!', 'success');
+        }
       }
     } catch (err) {
       addToast('Failed to update progress', 'error');
@@ -143,6 +145,7 @@ const LearningPlayerPage = () => {
         content: notes
       });
       if (res.data.success) {
+        setNotesByLesson((prev) => ({ ...prev, [activeLesson._id]: notes }));
         addToast('Notes saved successfully!', 'success');
       }
     } catch (err) {
@@ -177,7 +180,7 @@ const LearningPlayerPage = () => {
         ...newMsgs,
         {
           role: 'assistant',
-          content: "⚠️ Unable to contact AI Tutor service. Please ensure your backend is connected."
+          content: err.response?.data?.message || 'Unable to reach the Study Tutor service. Please make sure the backend is running.'
         }
       ]);
     } finally {
@@ -228,98 +231,104 @@ const LearningPlayerPage = () => {
   };
 
   if (loading) {
-    return <div className="p-12 text-center text-slate-400">Loading course environment...</div>;
+    return <div className="p-12 text-center text-slate-500 dark:text-slate-400">Loading course player...</div>;
   }
 
   return (
-    <div className="h-[calc(100vh-4rem)] flex flex-col bg-slate-950 overflow-hidden">
+    <div className="h-[100dvh] flex flex-col bg-slate-50 dark:bg-slate-950 overflow-hidden">
       {/* Top Header Bar */}
-      <div className="h-14 bg-slate-900 border-b border-slate-800 px-4 flex items-center justify-between shrink-0">
-        <div className="flex items-center gap-3">
+      <div className="h-14 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-3 sm:px-4 flex items-center justify-between gap-2 shrink-0">
+        <div className="flex items-center gap-2 sm:gap-3 min-w-0">
           <button
             onClick={() => navigate('/dashboard')}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800"
+            className="p-1.5 rounded-lg text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors shrink-0"
+            aria-label="Back to dashboard"
           >
             <ArrowLeft className="w-5 h-5" />
           </button>
-          <div>
-            <h1 className="text-xs sm:text-sm font-bold text-white truncate max-w-[150px] sm:max-w-md">{course?.title}</h1>
-            <span className="text-[10px] text-slate-400">Active Lesson: {activeLesson?.title || 'Overview'}</span>
+          <div className="min-w-0">
+            <h1 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white truncate">{course?.title}</h1>
+            <span className="text-[11px] text-slate-500 dark:text-slate-400 block truncate">
+              {activeLesson?.title || 'Overview'}
+            </span>
           </div>
         </div>
 
-        {/* Desktop Progress Bar & Mark Complete */}
-        <div className="flex items-center gap-4">
-          <div className="hidden sm:flex items-center gap-2">
-            <span className="text-xs text-slate-400 font-semibold">{progressPercentage}% Complete</span>
-            <div className="w-28 bg-slate-800 h-2 rounded-full overflow-hidden">
-              <div className="bg-gradient-to-r from-indigo-500 to-purple-500 h-full transition-all" style={{ width: `${progressPercentage}%` }} />
+        {/* Progress Bar & Mark Complete */}
+        <div className="flex items-center gap-2 sm:gap-4 shrink-0">
+          <span className="sm:hidden text-[11px] font-semibold text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 px-2 py-1 rounded">
+            {progressPercentage}%
+          </span>
+          <div className="hidden sm:flex items-center gap-2.5">
+            <span className="text-xs text-slate-600 dark:text-slate-400 font-semibold">{progressPercentage}% Complete</span>
+            <div className="w-28 bg-slate-200 dark:bg-slate-800 h-2 rounded-full overflow-hidden">
+              <div className="bg-blue-600 h-full transition-all rounded-full" style={{ width: `${progressPercentage}%` }} />
             </div>
           </div>
 
           <button
             onClick={handleMarkComplete}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all ${
+            className={`px-2.5 sm:px-3.5 py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold flex items-center gap-1 sm:gap-1.5 transition-colors whitespace-nowrap ${
               completedLessons.includes(activeLesson?._id)
-                ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
-                : 'bg-indigo-600 hover:bg-indigo-500 text-white'
+                ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800'
+                : 'bg-blue-600 hover:bg-blue-700 text-white'
             }`}
           >
-            <CheckCircle2 className="w-4 h-4" />
-            {completedLessons.includes(activeLesson?._id) ? 'Completed' : 'Mark Complete'}
+            <CheckCircle2 className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+            <span>{completedLessons.includes(activeLesson?._id) ? 'Completed' : 'Complete'}</span>
           </button>
         </div>
       </div>
 
-      {/* Mobile Tab Controls (< 768px) */}
-      <div className="md:hidden flex border-b border-slate-800 bg-slate-900/90 text-xs font-bold text-slate-400">
+      {/* Mobile Tab Controls */}
+      <div className="md:hidden flex border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-500 dark:text-slate-400">
         <button
           onClick={() => setMobileTab('curriculum')}
-          className={`flex-1 py-2.5 text-center flex items-center justify-center gap-1.5 ${mobileTab === 'curriculum' ? 'text-indigo-400 border-b-2 border-indigo-500 bg-slate-950' : ''}`}
+          className={`flex-1 py-2.5 text-center flex items-center justify-center gap-1.5 ${mobileTab === 'curriculum' ? 'text-blue-600 dark:text-blue-400 border-b-2 border-blue-600 bg-slate-50 dark:bg-slate-950' : ''}`}
         >
           <BookOpen className="w-3.5 h-3.5" /> Modules
         </button>
         <button
           onClick={() => setMobileTab('content')}
-          className={`flex-1 py-2.5 text-center flex items-center justify-center gap-1.5 ${mobileTab === 'content' ? 'text-indigo-400 border-b-2 border-indigo-500 bg-slate-950' : ''}`}
+          className={`flex-1 py-2.5 text-center flex items-center justify-center gap-1.5 ${mobileTab === 'content' ? 'text-blue-600 dark:text-blue-400 border-b-2 border-blue-600 bg-slate-50 dark:bg-slate-950' : ''}`}
         >
-          <Play className="w-3.5 h-3.5" /> Content
+          <Play className="w-3.5 h-3.5" /> Lesson
         </button>
         <button
           onClick={() => setMobileTab('ai-tutor')}
-          className={`flex-1 py-2.5 text-center flex items-center justify-center gap-1.5 ${mobileTab === 'ai-tutor' ? 'text-indigo-400 border-b-2 border-indigo-500 bg-slate-950' : ''}`}
+          className={`flex-1 py-2.5 text-center flex items-center justify-center gap-1.5 ${mobileTab === 'ai-tutor' ? 'text-blue-600 dark:text-blue-400 border-b-2 border-blue-600 bg-slate-50 dark:bg-slate-950' : ''}`}
         >
-          <Bot className="w-3.5 h-3.5" /> AI Tutor
+          <MessageSquare className="w-3.5 h-3.5" /> Tutor
         </button>
       </div>
 
-      {/* 3-Pane Body (Responsive Container) */}
+      {/* 3-Pane Body */}
       <div className="flex-1 flex overflow-hidden">
         {/* PANE 1: LEFT SIDEBAR (Curriculum Tree) */}
-        <div className={`${mobileTab === 'curriculum' ? 'flex w-full' : 'hidden'} md:flex md:w-80 bg-slate-900/90 border-r border-slate-800 flex-col overflow-hidden shrink-0`}>
-          <div className="p-3 border-b border-slate-800 flex items-center justify-between">
-            <span className="text-xs font-bold text-white flex items-center gap-1.5">
-              <BookOpen className="w-4 h-4 text-indigo-400" /> Curriculum Tree
+        <div className={`${mobileTab === 'curriculum' ? 'flex w-full' : 'hidden'} md:flex md:w-80 bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 flex-col overflow-hidden shrink-0`}>
+          <div className="p-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+            <span className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+              <BookOpen className="w-4 h-4 text-blue-600 dark:text-blue-400" /> Course Modules
             </span>
-            <span className="text-[10px] text-slate-400">{modules.length} Modules</span>
+            <span className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">{modules.length} Modules</span>
           </div>
 
-          <div className="flex-1 overflow-y-auto p-2 space-y-3">
+          <div className="flex-1 overflow-y-auto p-2.5 space-y-3">
             {modules.map((mod) => (
               <div key={mod._id} className="space-y-1">
-                <div className="p-2 text-xs font-bold text-slate-300 bg-slate-800/40 rounded-lg flex items-center justify-between">
+                <div className="p-2 text-xs font-bold text-slate-800 dark:text-slate-200 bg-slate-100 dark:bg-slate-800/70 rounded-lg flex items-center justify-between gap-2">
                   <span className="truncate">{mod.title}</span>
                   {mod.quiz && (
                     <button
                       onClick={() => handleOpenQuiz(mod.quiz._id || mod.quiz)}
-                      className="px-2 py-0.5 rounded bg-purple-500/20 text-purple-300 text-[10px] font-bold border border-purple-500/30 flex items-center gap-1"
+                      className="px-2 py-0.5 rounded bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 text-[10px] font-semibold border border-blue-200 dark:border-blue-800 flex items-center gap-1 shrink-0"
                     >
                       <HelpCircle className="w-3 h-3" /> Quiz
                     </button>
                   )}
                 </div>
 
-                <div className="space-y-1 pl-2">
+                <div className="space-y-1 pl-1">
                   {(mod.lessons || []).map((les) => {
                     const isDone = completedLessons.includes(les._id);
                     const isActive = activeLesson?._id === les._id;
@@ -331,21 +340,21 @@ const LearningPlayerPage = () => {
                           setActiveLesson(les);
                           setMobileTab('content');
                         }}
-                        className={`w-full text-left p-2 rounded-xl text-xs flex items-center justify-between gap-2 transition-all ${
+                        className={`w-full text-left p-2.5 rounded-lg text-xs flex items-center justify-between gap-2 transition-colors ${
                           isActive
-                            ? 'bg-indigo-600/20 text-indigo-300 border border-indigo-500/40 font-bold'
-                            : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
+                            ? 'bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 font-semibold'
+                            : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/60'
                         }`}
                       >
                         <span className="flex items-center gap-2 truncate">
                           {isDone ? (
-                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
                           ) : (
-                            <Play className="w-3 h-3 text-slate-500 shrink-0" />
+                            <Play className="w-3 h-3 text-slate-400 shrink-0" />
                           )}
                           <span className="truncate">{les.title}</span>
                         </span>
-                        <span className="text-[10px] text-slate-500">{les.durationMinutes || 15}m</span>
+                        <span className="text-[11px] text-slate-400 shrink-0">{les.durationMinutes || 15}m</span>
                       </button>
                     );
                   })}
@@ -356,20 +365,24 @@ const LearningPlayerPage = () => {
         </div>
 
         {/* PANE 2: CENTER CONTENT READER / VIDEO PLAYER */}
-        <div className={`${mobileTab === 'content' ? 'flex' : 'hidden'} md:flex flex-1 flex-col bg-slate-950 overflow-y-auto p-4 sm:p-6 space-y-4`}>
-          <div className="flex items-center gap-2 border-b border-slate-800 pb-2">
+        <div className={`${mobileTab === 'content' ? 'flex' : 'hidden'} md:flex flex-1 flex-col bg-slate-50 dark:bg-slate-950 overflow-y-auto p-4 sm:p-6 space-y-4`}>
+          <div className="flex items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-2.5">
             <button
               onClick={() => setCenterTab('lesson')}
-              className={`px-4 py-1.5 rounded-xl text-xs font-bold transition-all ${
-                centerTab === 'lesson' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'
+              className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                centerTab === 'lesson'
+                  ? 'bg-blue-600 text-white'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
               }`}
             >
               Lesson Content
             </button>
             <button
               onClick={() => setCenterTab('notes')}
-              className={`px-4 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 ${
-                centerTab === 'notes' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'
+              className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors flex items-center gap-1.5 ${
+                centerTab === 'notes'
+                  ? 'bg-blue-600 text-white'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
               }`}
             >
               <FileText className="w-3.5 h-3.5" /> My Notes
@@ -380,15 +393,15 @@ const LearningPlayerPage = () => {
             <div className="space-y-6">
               {activeLesson?.type === 'video' ? (
                 <div className="space-y-3">
-                  <div className="w-full aspect-video bg-slate-900 rounded-2xl overflow-hidden border border-slate-800 shadow-2xl relative">
+                  <div className="w-full aspect-video bg-slate-900 rounded-xl overflow-hidden border border-slate-200 dark:border-slate-800 shadow-sm relative">
                     {(() => {
                       const url = activeLesson.videoUrl;
                       if (!url) {
-                        return <div className="flex items-center justify-center h-full text-slate-500 text-xs font-bold">No video URL provided</div>;
+                        return <div className="flex items-center justify-center h-full text-slate-400 text-sm font-medium">No video URL provided</div>;
                       }
-                      
+
                       const isDirectVideo = url.toLowerCase().endsWith('.mp4') || url.toLowerCase().endsWith('.webm');
-                      
+
                       if (isDirectVideo || url.includes('cloudinary.com')) {
                         return (
                           <video
@@ -399,9 +412,9 @@ const LearningPlayerPage = () => {
                           />
                         );
                       }
-                      
+
                       const embedUrl = getVideoEmbedUrl(url);
-                      
+
                       return (
                         <iframe
                           src={embedUrl}
@@ -414,76 +427,81 @@ const LearningPlayerPage = () => {
                       );
                     })()}
                   </div>
-                  
+
                   {activeLesson?.videoUrl && !activeLesson.videoUrl.includes('cloudinary.com') && !activeLesson.videoUrl.toLowerCase().endsWith('.mp4') && (
-                    <div className="flex items-center justify-between px-4 py-2.5 bg-slate-900/50 rounded-xl border border-slate-800 text-xs text-slate-400">
-                      <span>Having trouble playing? This video cannot be embedded here.</span>
-                      <a 
-                        href={activeLesson.videoUrl} 
-                        target="_blank" 
-                        rel="noopener noreferrer" 
-                        className="flex items-center gap-1.5 font-bold text-indigo-400 hover:text-indigo-300 transition-colors"
+                    <div className="flex items-center justify-between px-4 py-2.5 bg-white dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-800 text-xs text-slate-600 dark:text-slate-400">
+                      <span>Having trouble playing this embed?</span>
+                      <a
+                        href={activeLesson.videoUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="flex items-center gap-1.5 font-semibold text-blue-600 dark:text-blue-400 hover:underline"
                       >
-                        Open on Source Website <ExternalLink className="w-3.5 h-3.5" />
+                        Open Video Source <ExternalLink className="w-3.5 h-3.5" />
                       </a>
                     </div>
                   )}
                 </div>
               ) : (
-                <div className="glass-panel p-6 rounded-2xl border-slate-800 space-y-4 text-xs sm:text-sm text-slate-200 leading-relaxed whitespace-pre-line">
-                  <h2 className="text-xl font-bold text-white border-b border-slate-800 pb-2">{activeLesson?.title}</h2>
+                <div className="surface-card p-6 rounded-xl space-y-4 text-sm text-slate-700 dark:text-slate-200 leading-relaxed whitespace-pre-line">
+                  <h2 className="text-xl font-bold text-slate-900 dark:text-white border-b border-slate-200 dark:border-slate-800 pb-3">
+                    {activeLesson?.title}
+                  </h2>
                   <div>{activeLesson?.content || 'No text content available for this lesson.'}</div>
                 </div>
               )}
             </div>
           ) : (
-            <div className="glass-panel p-6 rounded-2xl space-y-4 border-slate-800">
-              <div className="flex items-center justify-between">
-                <h3 className="text-sm font-bold text-white flex items-center gap-2">
-                  <FileText className="w-4 h-4 text-indigo-400" /> Personal Notes: {activeLesson?.title}
+            <div className="surface-card p-4 sm:p-6 rounded-xl space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2 min-w-0">
+                  <FileText className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
+                  <span className="truncate">Notes: {activeLesson?.title}</span>
                 </h3>
                 <button
                   onClick={handleSaveNotes}
-                  className="px-4 py-1.5 rounded-xl bg-indigo-600 text-white text-xs font-bold flex items-center gap-1.5"
+                  className="px-4 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold flex items-center gap-1.5 transition-colors shrink-0"
                 >
                   <Save className="w-3.5 h-3.5" /> Save Notes
                 </button>
               </div>
               <textarea
-                rows={10}
+                rows={12}
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
-                placeholder="Type your notes or revision points here..."
-                className="w-full bg-slate-900 border border-slate-800 rounded-xl p-4 text-xs text-white placeholder-slate-500 focus:outline-none"
+                placeholder="Write your notes or key takeaways here..."
+                className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 focus:border-blue-600 rounded-lg p-4 text-sm text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none"
               />
             </div>
           )}
         </div>
 
-        {/* PANE 3: RIGHT SIDEBAR (Contextual AI Tutor) */}
-        <div className={`${mobileTab === 'ai-tutor' ? 'flex w-full' : 'hidden'} md:flex md:w-96 bg-slate-900/95 border-l border-slate-800 flex-col overflow-hidden shrink-0`}>
-          <div className="p-3 border-b border-slate-800 flex items-center justify-between">
+        {/* PANE 3: RIGHT SIDEBAR (Lesson Study Tutor) */}
+        <div className={`${mobileTab === 'ai-tutor' ? 'flex w-full' : 'hidden'} md:flex md:w-96 bg-white dark:bg-slate-900 border-l border-slate-200 dark:border-slate-800 flex-col overflow-hidden shrink-0`}>
+          <div className="p-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <Bot className="w-5 h-5 text-indigo-400" />
-              <span className="text-xs font-bold text-white">Learnova AI Tutor</span>
+              <MessageSquare className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+              <span className="text-xs font-bold text-slate-900 dark:text-white">Lesson Study Tutor</span>
             </div>
-            <span className="text-[10px] bg-purple-500/20 text-purple-300 font-extrabold px-2 py-0.5 rounded uppercase">
+            <span className="text-[10px] bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-semibold px-2 py-0.5 rounded uppercase border border-slate-200 dark:border-slate-700">
               {aiMode}
             </span>
           </div>
 
-          <div className="p-2 border-b border-slate-800/80 flex flex-wrap gap-1 bg-slate-950/40">
+          <div className="p-2 border-b border-slate-200 dark:border-slate-800 flex flex-wrap gap-1 bg-slate-50 dark:bg-slate-950/50">
             {[
               { id: 'direct', label: 'Direct' },
               { id: 'hint', label: 'Hints' },
-              { id: 'hinglish', label: 'Hinglish 🇮🇳' },
+              { id: 'hinglish', label: 'Hinglish' },
               { id: 'summary', label: 'Summary' }
             ].map((m) => (
               <button
                 key={m.id}
                 onClick={() => setAiMode(m.id)}
-                className={`px-2.5 py-1 rounded-lg text-[10px] font-bold transition-all ${
-                  aiMode === m.id ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-slate-200'
+                className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors ${
+                  aiMode === m.id
+                    ? 'bg-blue-600 text-white'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                 }`}
               >
                 {m.label}
@@ -491,14 +509,14 @@ const LearningPlayerPage = () => {
             ))}
           </div>
 
-          <div className="flex-1 overflow-y-auto p-3 space-y-3">
+          <div className="flex-1 overflow-y-auto p-3.5 space-y-3">
             {aiMessages.map((msg, i) => (
               <div key={i} className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
                 <div
-                  className={`max-w-[90%] p-3 rounded-2xl text-xs leading-relaxed whitespace-pre-line ${
+                  className={`max-w-[90%] p-3 rounded-xl text-xs leading-relaxed whitespace-pre-line ${
                     msg.role === 'user'
-                      ? 'bg-indigo-600 text-white font-medium rounded-tr-none'
-                      : 'bg-slate-950 border border-slate-800 text-slate-200 rounded-tl-none'
+                      ? 'bg-blue-600 text-white font-medium rounded-br-xs'
+                      : 'bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 rounded-bl-xs'
                   }`}
                 >
                   {msg.content}
@@ -507,8 +525,8 @@ const LearningPlayerPage = () => {
             ))}
             {aiLoading && (
               <div className="flex justify-start">
-                <div className="bg-slate-950 border border-slate-800 p-2.5 rounded-xl text-xs text-indigo-400 flex items-center gap-2">
-                  <Sparkles className="w-3.5 h-3.5 animate-spin" /> Thinking...
+                <div className="bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 p-2.5 rounded-xl text-xs text-slate-600 dark:text-slate-300 flex items-center gap-2">
+                  <Loader2 className="w-3.5 h-3.5 animate-spin text-blue-600" /> Thinking...
                 </div>
               </div>
             )}
@@ -519,19 +537,20 @@ const LearningPlayerPage = () => {
               e.preventDefault();
               handleSendAITutor();
             }}
-            className="p-3 border-t border-slate-800 bg-slate-950 flex items-center gap-2"
+            className="p-3 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex items-center gap-2"
           >
             <input
               type="text"
-              placeholder="Ask doubt about this lesson..."
+              placeholder="Ask a question about this lesson..."
               value={aiInput}
               onChange={(e) => setAiInput(e.target.value)}
-              className="flex-1 bg-slate-900 border border-slate-800 focus:border-indigo-500 rounded-xl px-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-none"
+              className="flex-1 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:border-blue-600 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none"
             />
             <button
               type="submit"
               disabled={aiLoading}
-              className="p-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white transition-all disabled:opacity-50"
+              className="p-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white transition-colors disabled:opacity-50"
+              aria-label="Send message"
             >
               <Send className="w-3.5 h-3.5" />
             </button>
@@ -541,36 +560,38 @@ const LearningPlayerPage = () => {
 
       {/* MODULE QUIZ MODAL */}
       {activeQuiz && (
-        <div className="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-4">
-          <div className="glass-panel w-full max-w-2xl rounded-3xl p-6 border-purple-500/40 shadow-2xl space-y-6 max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="surface-card w-full max-w-2xl rounded-2xl p-6 shadow-xl space-y-6 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3">
               <div>
-                <h3 className="text-base font-bold text-white">{activeQuiz.title}</h3>
-                <p className="text-xs text-slate-400">{activeQuiz.topic} • Passing Score: {activeQuiz.passingScore || 70}%</p>
+                <h3 className="text-base font-bold text-slate-900 dark:text-white">{activeQuiz.title}</h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400">{activeQuiz.topic} • Passing Score: {activeQuiz.passingScore || 70}%</p>
               </div>
-              <button onClick={() => setActiveQuiz(null)} className="text-slate-400 hover:text-white">
+              <button onClick={() => setActiveQuiz(null)} className="text-slate-400 hover:text-slate-700 dark:hover:text-white">
                 <X className="w-5 h-5" />
               </button>
             </div>
 
             {quizResult ? (
-              /* Quiz Score Result View */
               <div className="space-y-6 text-center">
-                <div className="inline-flex flex-col items-center justify-center w-28 h-28 rounded-full bg-gradient-to-tr from-indigo-600 to-purple-600 p-1 mx-auto">
-                  <div className="w-full h-full bg-slate-950 rounded-full flex flex-col items-center justify-center">
-                    <span className="text-2xl font-black text-white">{quizResult.score}%</span>
-                    <span className="text-[10px] text-slate-400 font-bold">{quizResult.passed ? 'PASSED 🎉' : 'RETRY 🎯'}</span>
-                  </div>
+                <div className={`inline-flex flex-col items-center justify-center w-28 h-28 rounded-full border-4 mx-auto ${
+                  quizResult.passed ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/40' : 'border-amber-500 bg-amber-50 dark:bg-amber-950/40'
+                }`}>
+                  <span className="text-2xl font-extrabold text-slate-900 dark:text-white">{quizResult.score}%</span>
+                  <span className="text-[11px] text-slate-600 dark:text-slate-300 font-bold">
+                    {quizResult.passed ? 'PASSED' : 'RETRY'}
+                  </span>
                 </div>
 
-                <p className="text-xs text-slate-300">
-                  You answered <strong className="text-white">{quizResult.correctAnswersCount}</strong> out of <strong className="text-white">{quizResult.totalQuestions}</strong> questions correctly.
+                <p className="text-sm text-slate-600 dark:text-slate-300">
+                  You answered <strong className="text-slate-900 dark:text-white">{quizResult.correctAnswersCount}</strong> out of{' '}
+                  <strong className="text-slate-900 dark:text-white">{quizResult.totalQuestions}</strong> questions correctly.
                 </p>
 
                 {quizResult.weakTopics && quizResult.weakTopics.length > 0 && (
-                  <div className="p-3.5 rounded-2xl bg-indigo-500/10 border border-indigo-500/30 text-xs text-indigo-300 space-y-1 text-left">
-                    <p className="font-bold">✨ Weak Topics Identified for Practice:</p>
-                    <ul className="list-disc list-inside text-slate-300">
+                  <div className="p-4 rounded-xl bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800 text-xs text-blue-800 dark:text-blue-200 space-y-1 text-left">
+                    <p className="font-bold">Topics to Review:</p>
+                    <ul className="list-disc list-inside">
                       {quizResult.weakTopics.map((wt, idx) => <li key={idx}>{wt}</li>)}
                     </ul>
                   </div>
@@ -578,26 +599,25 @@ const LearningPlayerPage = () => {
 
                 <button
                   onClick={() => setActiveQuiz(null)}
-                  className="px-6 py-2.5 rounded-xl bg-indigo-600 text-white font-bold text-xs"
+                  className="px-6 py-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs sm:text-sm"
                 >
                   Return to Lesson
                 </button>
               </div>
             ) : (
-              /* Quiz Questions Form */
-              <div className="space-y-6">
+              <div className="space-y-5">
                 {(activeQuiz.questions || []).map((q, idx) => (
-                  <div key={q._id || idx} className="bg-slate-900/80 p-4 rounded-2xl border border-slate-800 space-y-3">
-                    <p className="text-xs font-bold text-white">Q{idx + 1}: {q.questionText}</p>
+                  <div key={q._id || idx} className="bg-slate-50 dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800 space-y-3">
+                    <p className="text-sm font-semibold text-slate-900 dark:text-white">Q{idx + 1}: {q.questionText}</p>
                     <div className="space-y-2">
                       {(q.options || []).map((opt, oIdx) => (
                         <button
                           key={oIdx}
                           onClick={() => handleOptionSelect(q._id, oIdx)}
-                          className={`w-full text-left p-3 rounded-xl text-xs border transition-all ${
+                          className={`w-full text-left p-3 rounded-lg text-xs sm:text-sm border transition-colors ${
                             quizAnswers[q._id] === oIdx
-                              ? 'bg-indigo-600/30 border-indigo-500 text-indigo-200 font-bold'
-                              : 'bg-slate-950 border-slate-800 text-slate-300 hover:bg-slate-900'
+                              ? 'bg-blue-50 dark:bg-blue-950/50 border-blue-500 text-blue-800 dark:text-blue-200 font-semibold'
+                              : 'bg-white dark:bg-slate-950 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-900'
                           }`}
                         >
                           {opt}
@@ -610,7 +630,7 @@ const LearningPlayerPage = () => {
                 <button
                   onClick={handleSubmitQuiz}
                   disabled={quizSubmitting}
-                  className="w-full py-3 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-bold text-xs shadow-lg shadow-purple-600/30 transition-all disabled:opacity-50"
+                  className="w-full py-3 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold text-sm transition-colors disabled:opacity-50"
                 >
                   {quizSubmitting ? 'Evaluating Score...' : 'Submit Quiz Attempt'}
                 </button>

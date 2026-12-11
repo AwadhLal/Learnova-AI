@@ -1,5 +1,5 @@
 export const errorHandler = (err, req, res, next) => {
-  let error = { ...err };
+  let error = { ...err, statusCode: err.statusCode };
   error.message = err.message;
 
   console.error('API Error:', err);

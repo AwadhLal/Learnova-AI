@@ -49,24 +49,28 @@ export const enrollCourse = async (req, res, next) => {
 // @route GET /api/enrollments/my
 export const getMyEnrollments = async (req, res, next) => {
   try {
-    const enrollments = await Enrollment.find({ user: req.user._id })
-      .populate({
-        path: 'course',
-        populate: { path: 'category instructor', select: 'name avatar slug icon' }
-      })
-      .sort({ enrolledAt: -1 });
+    const [enrollments, progresses] = await Promise.all([
+      Enrollment.find({ user: req.user._id })
+        .populate({
+          path: 'course',
+          populate: { path: 'category instructor', select: 'name avatar slug icon' }
+        })
+        .sort({ enrolledAt: -1 })
+        .lean(),
+      Progress.find({ user: req.user._id }).lean(),
+    ]);
 
-    const enrollmentsWithProgress = await Promise.all(
-      enrollments.map(async (en) => {
-        if (!en.course) return en.toObject();
-        const prog = await Progress.findOne({ user: req.user._id, course: en.course._id });
-        return {
-          ...en.toObject(),
-          progressPercentage: prog ? prog.percentage : 0,
-          completedLessonsCount: prog ? prog.completedLessons.length : 0,
-        };
-      })
-    );
+    const progressMap = new Map(progresses.map((p) => [p.course.toString(), p]));
+
+    const enrollmentsWithProgress = enrollments.map((en) => {
+      if (!en.course) return en;
+      const prog = progressMap.get(en.course._id.toString());
+      return {
+        ...en,
+        progressPercentage: prog ? prog.percentage : 0,
+        completedLessonsCount: prog ? prog.completedLessons.length : 0,
+      };
+    });
 
     res.json({
       success: true,

@@ -1,147 +1,110 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { Sparkles, ArrowRight, Play, Bot, Zap, Shield, Award, CheckCircle } from 'lucide-react';
-import { motion } from 'framer-motion';
+import { ArrowRight, Play, CheckCircle2, BookOpen, MessageSquare, Clock } from 'lucide-react';
 
 const Hero = () => {
   return (
-    <section className="relative pt-12 pb-24 overflow-hidden">
-      {/* Background Ambient Glows */}
-      <div className="absolute top-1/4 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[400px] bg-indigo-600/20 blur-[120px] rounded-full pointer-events-none" />
-      <div className="absolute top-1/3 right-10 w-[400px] h-[300px] bg-purple-600/20 blur-[120px] rounded-full pointer-events-none" />
-
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
-        <div className="text-center max-w-4xl mx-auto space-y-6">
-          {/* Top Pill */}
-          <motion.div
-            initial={{ opacity: 0, y: -10 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-indigo-500/10 border border-indigo-500/30 text-indigo-300 text-xs font-semibold backdrop-blur-md"
-          >
-            <Sparkles className="w-3.5 h-3.5 text-indigo-400 animate-spin" />
-            <span>Learnova AI is Live • Personalized AI Tutoring Platform</span>
-          </motion.div>
-
-          {/* Main Title */}
-          <motion.h1
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.1 }}
-            className="text-4xl sm:text-6xl lg:text-7xl font-extrabold tracking-tight text-white leading-[1.1]"
-          >
-            Learn Smarter. <br />
-            <span className="gradient-text">Grow Faster with AI.</span>
-          </motion.h1>
-
-          {/* Subheading */}
-          <motion.p
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.2 }}
-            className="text-base sm:text-xl text-slate-300 max-w-2xl mx-auto font-normal leading-relaxed"
-          >
-            Learnova AI creates personalized learning experiences powered by artificial intelligence. Master complex skills with 24/7 AI tutoring, adaptive quizzes, and automated study roadmaps.
-          </motion.p>
-
-          {/* CTA Buttons */}
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.3 }}
-            className="flex flex-wrap items-center justify-center gap-4 pt-4"
-          >
-            <Link
-              to="/register"
-              className="px-8 py-4 rounded-2xl bg-gradient-to-r from-indigo-600 via-purple-600 to-pink-600 hover:from-indigo-500 hover:to-pink-500 text-white font-bold text-sm shadow-xl shadow-indigo-600/30 flex items-center gap-2 group transition-all transform hover:-translate-y-0.5"
-            >
-              Start Learning Now
-              <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
-            </Link>
-
-            <Link
-              to="/courses"
-              className="px-8 py-4 rounded-2xl glass-panel hover:bg-slate-800/80 text-slate-200 font-semibold text-sm flex items-center gap-2 transition-all"
-            >
-              <Play className="w-4 h-4 text-indigo-400 fill-indigo-400" />
-              Explore Courses
-            </Link>
-          </motion.div>
-
-          {/* Highlights Checklist */}
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ delay: 0.4 }}
-            className="flex flex-wrap items-center justify-center gap-6 pt-6 text-xs text-slate-400 font-medium"
-          >
-            <span className="flex items-center gap-1.5"><CheckCircle className="w-4 h-4 text-indigo-400" /> 24/7 Contextual AI Tutor</span>
-            <span className="flex items-center gap-1.5"><CheckCircle className="w-4 h-4 text-purple-400" /> Verified Certificates</span>
-            <span className="flex items-center gap-1.5"><CheckCircle className="w-4 h-4 text-amber-400" /> Razorpay Test Payments</span>
-          </motion.div>
-        </div>
-
-        {/* Hero Visual Card / Dashboard Mockup */}
-        <motion.div
-          initial={{ opacity: 0, y: 40 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.5 }}
-          className="mt-14 max-w-5xl mx-auto glass-panel rounded-3xl p-3 sm:p-5 border border-indigo-500/30 shadow-2xl relative"
-        >
-          <div className="bg-slate-950 rounded-2xl overflow-hidden border border-slate-800/80 p-4 sm:p-6 grid grid-cols-1 lg:grid-cols-3 gap-6">
-            {/* Left Box: Active Lesson */}
-            <div className="lg:col-span-2 space-y-4">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <span className="w-3 h-3 rounded-full bg-emerald-500 animate-ping" />
-                  <span className="text-xs font-bold text-slate-300 uppercase tracking-wider">Live Learning Session</span>
-                </div>
-                <span className="text-xs text-indigo-400 font-semibold bg-indigo-500/10 px-3 py-1 rounded-full border border-indigo-500/20">
-                  Full-Stack MERN
-                </span>
-              </div>
-              <h3 className="text-xl font-bold text-white">1.2 Building Scalable REST APIs with Express & JWT</h3>
-              <div className="w-full h-44 bg-slate-900 rounded-xl relative overflow-hidden flex items-center justify-center border border-slate-800">
-                <div className="absolute inset-0 bg-gradient-to-tr from-indigo-900/40 via-purple-900/20 to-transparent" />
-                <div className="text-center space-y-2 relative z-10">
-                  <div className="w-12 h-12 rounded-full bg-indigo-600/90 text-white flex items-center justify-center mx-auto shadow-lg shadow-indigo-500/50">
-                    <Play className="w-5 h-5 fill-white ml-0.5" />
-                  </div>
-                  <p className="text-xs text-slate-400">Click to preview interactive video lesson</p>
-                </div>
-              </div>
+    <section className="bg-white dark:bg-slate-950 border-b border-slate-200 dark:border-slate-800 pt-12 pb-16 lg:pt-16 lg:pb-20">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
+          {/* Left Editorial Column */}
+          <div className="lg:col-span-6 space-y-5">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-300 text-xs font-semibold">
+              <BookOpen className="w-3.5 h-3.5" />
+              <span>Online Courses & Guided Study</span>
             </div>
 
-            {/* Right Box: AI Tutor Side Panel */}
-            <div className="bg-slate-900/90 rounded-2xl p-4 border border-slate-800 space-y-3 flex flex-col justify-between">
-              <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-                <div className="flex items-center gap-2">
-                  <Bot className="w-5 h-5 text-indigo-400" />
-                  <span className="text-xs font-bold text-white">Learnova AI Tutor</span>
+            <h1 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold tracking-tight text-slate-900 dark:text-white leading-[1.12]">
+              Master practical skills with guided courses.
+            </h1>
+
+            <p className="text-base text-slate-600 dark:text-slate-300 max-w-xl leading-relaxed">
+              Structured video courses, personal lesson notes, practice quizzes, and a built-in study tutor in one focused workspace.
+            </p>
+
+            {/* CTA Buttons */}
+            <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-3 pt-1">
+              <Link
+                to="/courses"
+                className="px-6 py-3 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold text-sm flex items-center justify-center gap-2 transition-colors"
+              >
+                Browse Courses
+                <ArrowRight className="w-4 h-4" />
+              </Link>
+
+              <Link
+                to="/ai-tools"
+                className="px-6 py-3 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 font-semibold text-sm flex items-center justify-center gap-2 transition-colors"
+              >
+                <MessageSquare className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+                Open Study Tools
+              </Link>
+            </div>
+
+            {/* Highlights */}
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-2 pt-2 text-xs sm:text-sm text-slate-500 dark:text-slate-400 font-medium">
+              <span className="flex items-center gap-1.5">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                24/7 Study Tutor
+              </span>
+              <span className="flex items-center gap-1.5">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                Practice Quizzes
+              </span>
+              <span className="flex items-center gap-1.5">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                Verified Certificates
+              </span>
+            </div>
+          </div>
+
+          {/* Right Workspace Preview */}
+          <div className="lg:col-span-6">
+            <div className="surface-card rounded-2xl overflow-hidden shadow-md border border-slate-200 dark:border-slate-800">
+              <div className="px-4 py-2.5 bg-slate-100 dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+                <div className="flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-full bg-slate-300 dark:bg-slate-700" />
+                  <span className="w-2.5 h-2.5 rounded-full bg-slate-300 dark:bg-slate-700" />
+                  <span className="w-2.5 h-2.5 rounded-full bg-slate-300 dark:bg-slate-700" />
                 </div>
-                <span className="text-[10px] bg-purple-500/20 text-purple-300 font-extrabold px-2 py-0.5 rounded uppercase">Active</span>
+                <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                  Course Learning Player
+                </span>
+                <span className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/60 px-2 py-0.5 rounded">
+                  Active
+                </span>
               </div>
 
-              <div className="space-y-2.5 text-xs">
-                <div className="bg-slate-800/80 p-2.5 rounded-xl text-slate-300">
-                  <span className="font-semibold text-indigo-300 block mb-0.5">Student Question:</span>
-                  "Can you explain Express middleware in simple Hinglish with an example?"
-                </div>
-                <div className="bg-indigo-950/60 border border-indigo-500/30 p-2.5 rounded-xl text-slate-200">
-                  <span className="font-bold text-indigo-400 flex items-center gap-1 mb-1">
-                    <Sparkles className="w-3 h-3 text-indigo-400" /> AI Tutor:
+              <div className="p-5 bg-white dark:bg-slate-950 space-y-4">
+                <div className="flex items-start justify-between gap-4">
+                  <div>
+                    <p className="text-xs font-semibold text-blue-600 dark:text-blue-400 uppercase tracking-wide">
+                      Lesson Preview
+                    </p>
+                    <h3 className="text-base font-bold text-slate-900 dark:text-white mt-0.5">
+                      Building REST APIs with Express & JWT
+                    </h3>
+                  </div>
+                  <span className="inline-flex items-center gap-1 text-xs text-slate-500 dark:text-slate-400 shrink-0">
+                    <Clock className="w-3.5 h-3.5" /> 18 min
                   </span>
-                  "Haan bilkul! Think of middleware as a security guard at a hotel entrance. Pehle woh check karta hai ki aapke paas valid key card (JWT Token) hai ya nahi, fir aapko room mein jaane deta hai! 🏨 key handler execution sequence..."
                 </div>
-              </div>
 
-              <div className="pt-2">
-                <Link to="/ai-tools" className="w-full py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-colors">
-                  Try AI Tutor Live <ArrowRight className="w-3.5 h-3.5" />
+                <Link
+                  to="/courses"
+                  className="w-full h-40 bg-slate-900 rounded-xl relative overflow-hidden flex items-center justify-center border border-slate-200 dark:border-slate-800 group"
+                >
+                  <div className="text-center space-y-2">
+                    <div className="w-11 h-11 rounded-full bg-blue-600 group-hover:bg-blue-700 text-white flex items-center justify-center mx-auto shadow-md transition-colors">
+                      <Play className="w-4 h-4 fill-white ml-0.5" />
+                    </div>
+                    <p className="text-xs text-slate-300 font-medium">Explore Course Lessons</p>
+                  </div>
                 </Link>
               </div>
             </div>
           </div>
-        </motion.div>
+        </div>
       </div>
     </section>
   );

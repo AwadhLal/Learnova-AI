@@ -4,7 +4,7 @@ import Note from '../models/Note.js';
 import Bookmark from '../models/Bookmark.js';
 import Certificate from '../models/Certificate.js';
 import Achievement from '../models/Achievement.js';
-import Course from '../models/Course.js';
+import Enrollment from '../models/Enrollment.js';
 import crypto from 'crypto';
 
 // @desc Get Course Progress for Student Player
@@ -65,9 +65,14 @@ export const markLessonComplete = async (req, res, next) => {
 
     await progress.save();
 
-    // Check if course completed 100% -> generate certificate if not existing
+    // Check if course completed 100% -> mark enrollment completed & generate certificate if not existing
     let certificate = null;
     if (progress.percentage >= 100) {
+      await Enrollment.findOneAndUpdate(
+        { user: userId, course: courseId },
+        { status: 'completed', completedAt: new Date() }
+      );
+
       certificate = await Certificate.findOne({ user: userId, course: courseId });
       if (!certificate) {
         const certCode = 'LN-' + crypto.randomBytes(4).toString('hex').toUpperCase();
@@ -81,7 +86,7 @@ export const markLessonComplete = async (req, res, next) => {
         await Achievement.create({
           user: userId,
           title: 'Course Master',
-          description: 'Completed 100% of a course on Learnova AI!',
+          description: 'Completed 100% of a course on Learnova!',
           icon: 'Award',
         });
       }
@@ -104,14 +109,13 @@ export const saveNote = async (req, res, next) => {
     const { courseId, lessonId, content } = req.body;
     const userId = req.user._id;
 
-    const note = await Note.create({
-      user: userId,
-      course: courseId,
-      lesson: lessonId,
-      content,
-    });
+    const note = await Note.findOneAndUpdate(
+      { user: userId, course: courseId, lesson: lessonId },
+      { content },
+      { new: true, upsert: true, setDefaultsOnInsert: true }
+    );
 
-    res.status(201).json({ success: true, note });
+    res.status(200).json({ success: true, note });
   } catch (error) {
     next(error);
   }

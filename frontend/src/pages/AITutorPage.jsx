@@ -1,25 +1,30 @@
 import React, { useState } from 'react';
+import { Link } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import API from '../services/api';
-import { Bot, Sparkles, HelpCircle, Calendar, FileText, Send, CheckCircle2 } from 'lucide-react';
+import { MessageSquare, HelpCircle, Calendar, FileText, Send, CheckCircle2, Loader2 } from 'lucide-react';
 
 const AITutorPage = () => {
-  const [activeTab, setActiveTab] = useState('tutor'); // 'tutor' | 'quiz' | 'study-plan' | 'summarizer'
+  const [activeTab, setActiveTab] = useState('tutor');
+  const { user } = useAuth();
   const { addToast } = useToast();
 
-  // AI Tutor state
+  // Tutor state
   const [tutorMessage, setTutorMessage] = useState('');
   const [tutorMode, setTutorMode] = useState('direct');
   const [chatHistory, setChatHistory] = useState([
-    { role: 'assistant', content: "Hello! 👋 I am your dedicated Learnova AI Tutor. Ask me any concept, debug error, or problem-solving prompt!" }
+    { role: 'assistant', content: 'Hello! I am your Learnova Study Tutor. Ask me any concept, debugging question, or problem-solving prompt.' }
   ]);
   const [tutorLoading, setTutorLoading] = useState(false);
 
-  // Quiz state
+  // Quiz state (interactive self-test)
   const [quizTopic, setQuizTopic] = useState('');
   const [numQuestions, setNumQuestions] = useState(5);
   const [quizDifficulty, setQuizDifficulty] = useState('Medium');
   const [generatedQuiz, setGeneratedQuiz] = useState(null);
+  const [selectedAnswers, setSelectedAnswers] = useState({});
+  const [quizChecked, setQuizChecked] = useState(false);
   const [quizLoading, setQuizLoading] = useState(false);
 
   // Study plan state
@@ -34,7 +39,6 @@ const AITutorPage = () => {
   const [summaryResult, setSummaryResult] = useState(null);
   const [summaryLoading, setSummaryLoading] = useState(false);
 
-  // Handlers
   const handleTutorSubmit = async (e) => {
     e.preventDefault();
     if (!tutorMessage.trim() || tutorLoading) return;
@@ -49,7 +53,9 @@ const AITutorPage = () => {
         setChatHistory([...newMsgs, { role: 'assistant', content: res.data.reply }]);
       }
     } catch (err) {
-      addToast('AI Tutor error', 'error');
+      const msg = err.response?.data?.message || 'Study Tutor error';
+      addToast(msg, 'error');
+      setChatHistory([...newMsgs, { role: 'assistant', content: `Error: ${msg}` }]);
     } finally {
       setTutorLoading(false);
     }
@@ -59,6 +65,8 @@ const AITutorPage = () => {
     e.preventDefault();
     if (!quizTopic.trim() || quizLoading) return;
     setQuizLoading(true);
+    setSelectedAnswers({});
+    setQuizChecked(false);
     try {
       const res = await API.post('/ai/generate-quiz', {
         topic: quizTopic,
@@ -67,10 +75,10 @@ const AITutorPage = () => {
       });
       if (res.data.success) {
         setGeneratedQuiz(res.data.quiz);
-        addToast('AI Quiz Generated!', 'success');
+        addToast('Practice quiz generated!', 'success');
       }
     } catch (err) {
-      addToast('Quiz generation error', 'error');
+      addToast(err.response?.data?.message || 'Quiz generation error', 'error');
     } finally {
       setQuizLoading(false);
     }
@@ -88,10 +96,10 @@ const AITutorPage = () => {
       });
       if (res.data.success) {
         setGeneratedPlan(res.data.studyPlan);
-        addToast('AI Study Plan Created!', 'success');
+        addToast('Study plan created!', 'success');
       }
     } catch (err) {
-      addToast('Study plan error', 'error');
+      addToast(err.response?.data?.message || 'Study plan error', 'error');
     } finally {
       setPlanLoading(false);
     }
@@ -105,65 +113,84 @@ const AITutorPage = () => {
       const res = await API.post('/ai/summarize', { title: 'User Input', content: summaryText });
       if (res.data.success) {
         setSummaryResult(res.data);
-        addToast('Summary & Flashcards ready!', 'success');
+        addToast('Summary ready!', 'success');
       }
     } catch (err) {
-      addToast('Summarize error', 'error');
+      addToast(err.response?.data?.message || 'Summarize error', 'error');
     } finally {
       setSummaryLoading(false);
     }
   };
 
+  const quizScoreCount = generatedQuiz?.questions?.reduce(
+    (acc, q, idx) => (selectedAnswers[idx] === q.correctAnswerIndex ? acc + 1 : acc),
+    0
+  ) || 0;
+
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-8">
-      {/* Header */}
-      <div className="space-y-3">
-        <span className="text-xs font-extrabold uppercase tracking-wider text-indigo-400">Next-Gen Tools</span>
-        <h1 className="text-3xl sm:text-5xl font-extrabold text-white">
-          Learnova <span className="gradient-text">AI Super-Hub</span>
-        </h1>
-        <p className="text-sm text-slate-400 max-w-xl">
-          Access 24/7 AI tutoring, instant practice quiz generators, customized study roadmaps, and lesson summarizers.
-        </p>
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-slate-200 dark:border-slate-800 pb-6">
+        <div className="space-y-1.5">
+          <span className="text-xs font-semibold uppercase tracking-wider text-blue-600 dark:text-blue-400">
+            Learning Utilities
+          </span>
+          <h1 className="text-3xl font-bold text-slate-900 dark:text-white tracking-tight">
+            Study Tools
+          </h1>
+          <p className="text-sm text-slate-600 dark:text-slate-400">
+            Interactive study tutor, practice quizzes, study planner, and note summarizer.
+          </p>
+        </div>
+
+        {!user && (
+          <div className="text-xs text-slate-600 dark:text-slate-400 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg px-3.5 py-2">
+            <Link to="/login" className="text-blue-600 dark:text-blue-400 font-semibold hover:underline">
+              Sign in
+            </Link>{' '}
+            to save quizzes &amp; study plans to your dashboard.
+          </div>
+        )}
       </div>
 
-      {/* Tabs bar */}
-      <div className="flex flex-wrap items-center gap-2 border-b border-slate-800 pb-3">
+      {/* Tabs */}
+      <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-3">
         {[
-          { id: 'tutor', label: '24/7 AI Tutor', icon: Bot },
-          { id: 'quiz', label: 'AI Quiz Generator', icon: HelpCircle },
-          { id: 'study-plan', label: 'AI Study Planner', icon: Calendar },
+          { id: 'tutor', label: 'Study Tutor', icon: MessageSquare },
+          { id: 'quiz', label: 'Quiz Generator', icon: HelpCircle },
+          { id: 'study-plan', label: 'Study Planner', icon: Calendar },
           { id: 'summarizer', label: 'Note Summarizer', icon: FileText }
         ].map((tab) => (
           <button
             key={tab.id}
             onClick={() => setActiveTab(tab.id)}
-            className={`px-5 py-2.5 rounded-2xl text-xs font-bold transition-all flex items-center gap-2 ${
+            className={`px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-colors flex items-center justify-center sm:justify-start gap-2 ${
               activeTab === tab.id
-                ? 'bg-gradient-to-r from-indigo-600 to-purple-600 text-white shadow-lg shadow-indigo-600/30'
-                : 'glass-panel text-slate-400 hover:text-white'
+                ? 'bg-blue-600 text-white'
+                : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
             }`}
           >
-            <tab.icon className="w-4 h-4" /> {tab.label}
+            <tab.icon className="w-4 h-4 shrink-0" /> <span className="truncate">{tab.label}</span>
           </button>
         ))}
       </div>
 
-      {/* TAB 1: AI TUTOR */}
+      {/* TAB 1: STUDY TUTOR */}
       {activeTab === 'tutor' && (
-        <div className="glass-panel rounded-3xl p-6 border-indigo-500/30 space-y-4 max-w-4xl mx-auto">
-          <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+        <div className="surface-card rounded-2xl p-4 sm:p-6 space-y-4 max-w-4xl mx-auto">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-800 pb-3.5">
             <div className="flex items-center gap-2">
-              <Bot className="w-5 h-5 text-indigo-400" />
-              <h3 className="text-sm font-bold text-white">Contextual AI Tutor Chat</h3>
+              <MessageSquare className="w-5 h-5 text-blue-600 dark:text-blue-400" />
+              <h3 className="text-sm font-bold text-slate-900 dark:text-white">Study Tutor Chat</h3>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-1.5">
               {['direct', 'hint', 'hinglish', 'summary'].map((mode) => (
                 <button
                   key={mode}
                   onClick={() => setTutorMode(mode)}
-                  className={`px-3 py-1 rounded-xl text-[10px] font-bold uppercase transition-all ${
-                    tutorMode === mode ? 'bg-indigo-600 text-white' : 'bg-slate-900 text-slate-400'
+                  className={`px-3 py-1 rounded-md text-[11px] font-semibold uppercase transition-colors border ${
+                    tutorMode === mode
+                      ? 'bg-blue-600 text-white border-blue-600'
+                      : 'bg-slate-50 dark:bg-slate-900 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-700'
                   }`}
                 >
                   {mode}
@@ -172,14 +199,14 @@ const AITutorPage = () => {
             </div>
           </div>
 
-          <div className="h-96 overflow-y-auto space-y-3 pr-2">
+          <div className="h-72 sm:h-96 overflow-y-auto space-y-3 pr-1 sm:pr-2">
             {chatHistory.map((m, i) => (
               <div key={i} className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}>
                 <div
-                  className={`max-w-[85%] p-3.5 rounded-2xl text-xs leading-relaxed whitespace-pre-line ${
+                  className={`max-w-[85%] p-3.5 rounded-xl text-xs sm:text-sm leading-relaxed whitespace-pre-line ${
                     m.role === 'user'
-                      ? 'bg-indigo-600 text-white font-medium rounded-tr-none'
-                      : 'bg-slate-900 border border-slate-800 text-slate-200 rounded-tl-none'
+                      ? 'bg-blue-600 text-white font-medium rounded-br-xs'
+                      : 'bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 rounded-bl-xs'
                   }`}
                 >
                   {m.content}
@@ -188,25 +215,26 @@ const AITutorPage = () => {
             ))}
             {tutorLoading && (
               <div className="flex justify-start">
-                <div className="bg-slate-900 border border-slate-800 p-3 rounded-xl text-xs text-indigo-400 flex items-center gap-2">
-                  <Sparkles className="w-4 h-4 animate-spin" /> AI Tutor thinking...
+                <div className="bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 p-3 rounded-xl text-xs text-slate-600 dark:text-slate-300 flex items-center gap-2">
+                  <Loader2 className="w-4 h-4 animate-spin text-blue-600" /> Preparing answer...
                 </div>
               </div>
             )}
           </div>
 
-          <form onSubmit={handleTutorSubmit} className="flex items-center gap-2 pt-2 border-t border-slate-800">
+          <form onSubmit={handleTutorSubmit} className="flex items-center gap-2 pt-3 border-t border-slate-200 dark:border-slate-800">
             <input
               type="text"
-              placeholder="Ask AI Tutor anything..."
+              placeholder="Ask a question about any topic..."
               value={tutorMessage}
               onChange={(e) => setTutorMessage(e.target.value)}
-              className="flex-1 bg-slate-900 border border-slate-800 focus:border-indigo-500 rounded-xl px-4 py-2.5 text-xs text-white placeholder-slate-500 focus:outline-none"
+              className="flex-1 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 focus:border-blue-600 rounded-lg px-4 py-2.5 text-sm text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none"
             />
             <button
               type="submit"
               disabled={tutorLoading}
-              className="p-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white transition-all disabled:opacity-50"
+              className="px-4 py-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white transition-colors disabled:opacity-50"
+              aria-label="Send message"
             >
               <Send className="w-4 h-4" />
             </button>
@@ -216,28 +244,28 @@ const AITutorPage = () => {
 
       {/* TAB 2: QUIZ GENERATOR */}
       {activeTab === 'quiz' && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
-          <form onSubmit={handleGenerateQuiz} className="lg:col-span-5 glass-panel p-6 rounded-3xl border-slate-800 space-y-4">
-            <h3 className="text-base font-bold text-white">Generate Custom Practice Quiz</h3>
-            <div className="space-y-1">
-              <label className="text-xs text-slate-300 font-semibold">Topic / Skill</label>
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+          <form onSubmit={handleGenerateQuiz} className="lg:col-span-5 surface-card p-6 rounded-xl space-y-4">
+            <h3 className="text-base font-bold text-slate-900 dark:text-white">Generate Practice Quiz</h3>
+            <div className="space-y-1.5">
+              <label className="text-xs text-slate-700 dark:text-slate-300 font-semibold">Topic / Skill</label>
               <input
                 type="text"
                 required
                 placeholder="e.g. MERN Middleware, Binary Trees, Docker"
                 value={quizTopic}
                 onChange={(e) => setQuizTopic(e.target.value)}
-                className="w-full bg-slate-900 border border-slate-800 rounded-xl p-3 text-xs text-white placeholder-slate-500 focus:outline-none"
+                className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 focus:border-blue-600 rounded-lg p-2.5 text-sm text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none"
               />
             </div>
 
             <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1">
-                <label className="text-xs text-slate-300 font-semibold">Num Questions</label>
+              <div className="space-y-1.5">
+                <label className="text-xs text-slate-700 dark:text-slate-300 font-semibold">Questions</label>
                 <select
                   value={numQuestions}
                   onChange={(e) => setNumQuestions(e.target.value)}
-                  className="w-full bg-slate-900 border border-slate-800 rounded-xl p-3 text-xs text-white focus:outline-none"
+                  className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg p-2.5 text-sm text-slate-900 dark:text-white focus:outline-none"
                 >
                   <option value={3}>3 Questions</option>
                   <option value={5}>5 Questions</option>
@@ -245,12 +273,12 @@ const AITutorPage = () => {
                 </select>
               </div>
 
-              <div className="space-y-1">
-                <label className="text-xs text-slate-300 font-semibold">Difficulty</label>
+              <div className="space-y-1.5">
+                <label className="text-xs text-slate-700 dark:text-slate-300 font-semibold">Difficulty</label>
                 <select
                   value={quizDifficulty}
                   onChange={(e) => setQuizDifficulty(e.target.value)}
-                  className="w-full bg-slate-900 border border-slate-800 rounded-xl p-3 text-xs text-white focus:outline-none"
+                  className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg p-2.5 text-sm text-slate-900 dark:text-white focus:outline-none"
                 >
                   <option value="Easy">Easy</option>
                   <option value="Medium">Medium</option>
@@ -262,47 +290,89 @@ const AITutorPage = () => {
             <button
               type="submit"
               disabled={quizLoading}
-              className="w-full py-3 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-bold text-xs shadow-lg shadow-purple-600/30 flex items-center justify-center gap-2 transition-all disabled:opacity-50"
+              className="w-full py-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold text-sm flex items-center justify-center gap-2 transition-colors disabled:opacity-50"
             >
-              {quizLoading ? 'Generating AI Questions...' : 'Generate Practice Quiz'}
+              {quizLoading ? 'Generating Questions...' : 'Generate Practice Quiz'}
             </button>
           </form>
 
           <div className="lg:col-span-7 space-y-4">
             {generatedQuiz ? (
-              <div className="glass-panel p-6 rounded-3xl border-purple-500/30 space-y-4">
-                <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-                  <h4 className="text-sm font-bold text-white">{generatedQuiz.title}</h4>
-                  <span className="text-xs text-purple-300 font-bold bg-purple-500/20 px-3 py-1 rounded-full">
-                    {generatedQuiz.questions?.length} Questions
+              <div className="surface-card p-6 rounded-xl space-y-4">
+                <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3">
+                  <h4 className="text-base font-bold text-slate-900 dark:text-white">{generatedQuiz.title}</h4>
+                  <span className="text-xs text-blue-700 dark:text-blue-300 font-semibold bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-800 px-2.5 py-0.5 rounded-md">
+                    {quizChecked
+                      ? `Score: ${quizScoreCount}/${generatedQuiz.questions?.length}`
+                      : `${generatedQuiz.questions?.length} Questions`}
                   </span>
                 </div>
                 <div className="space-y-4">
                   {generatedQuiz.questions?.map((q, qIdx) => (
-                    <div key={q._id || qIdx} className="bg-slate-900/80 p-4 rounded-2xl border border-slate-800 space-y-3">
-                      <p className="text-xs font-bold text-white">Q{qIdx + 1}: {q.questionText}</p>
+                    <div key={q._id || qIdx} className="bg-slate-50 dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800 space-y-3">
+                      <p className="text-sm font-semibold text-slate-900 dark:text-white">Q{qIdx + 1}: {q.questionText}</p>
                       <div className="space-y-1.5">
-                        {q.options?.map((opt, oIdx) => (
-                          <div
-                            key={oIdx}
-                            className={`p-2 rounded-xl text-xs border ${
-                              oIdx === q.correctAnswerIndex
-                                ? 'bg-emerald-950/60 border-emerald-500/50 text-emerald-200 font-bold'
-                                : 'bg-slate-950 border-slate-800 text-slate-300'
-                            }`}
-                          >
-                            {opt}
-                          </div>
-                        ))}
+                        {q.options?.map((opt, oIdx) => {
+                          const isSelected = selectedAnswers[qIdx] === oIdx;
+                          const isCorrect = oIdx === q.correctAnswerIndex;
+                          let optStyle = 'bg-white dark:bg-slate-950 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:border-blue-400';
+
+                          if (quizChecked) {
+                            if (isCorrect) {
+                              optStyle = 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-400 text-emerald-800 dark:text-emerald-200 font-semibold';
+                            } else if (isSelected) {
+                              optStyle = 'bg-rose-50 dark:bg-rose-950/40 border-rose-400 text-rose-800 dark:text-rose-200';
+                            }
+                          } else if (isSelected) {
+                            optStyle = 'bg-blue-50 dark:bg-blue-950/50 border-blue-500 text-blue-800 dark:text-blue-200 font-semibold';
+                          }
+
+                          return (
+                            <button
+                              type="button"
+                              key={oIdx}
+                              disabled={quizChecked}
+                              onClick={() => setSelectedAnswers((prev) => ({ ...prev, [qIdx]: oIdx }))}
+                              className={`w-full text-left p-2.5 rounded-lg text-xs sm:text-sm border transition-colors ${optStyle}`}
+                            >
+                              {opt}
+                            </button>
+                          );
+                        })}
                       </div>
-                      <p className="text-[11px] text-indigo-300 italic pt-1">💡 Explanation: {q.explanation}</p>
+                      {quizChecked && q.explanation && (
+                        <p className="text-xs text-blue-700 dark:text-blue-300 pt-1">
+                          Explanation: {q.explanation}
+                        </p>
+                      )}
                     </div>
                   ))}
                 </div>
+
+                {!quizChecked ? (
+                  <button
+                    type="button"
+                    onClick={() => setQuizChecked(true)}
+                    className="w-full py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm transition-colors"
+                  >
+                    Check Answers
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedAnswers({});
+                      setQuizChecked(false);
+                    }}
+                    className="w-full py-2.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 font-semibold text-sm transition-colors"
+                  >
+                    Retake Quiz
+                  </button>
+                )}
               </div>
             ) : (
-              <div className="glass-panel p-12 rounded-3xl text-center text-slate-400 text-xs">
-                Fill in the topic form on the left to generate an AI quiz.
+              <div className="surface-card p-12 rounded-xl text-center text-slate-500 dark:text-slate-400 text-sm">
+                Fill in the topic form on the left to generate a practice quiz.
               </div>
             )}
           </div>
@@ -311,40 +381,40 @@ const AITutorPage = () => {
 
       {/* TAB 3: STUDY PLANNER */}
       {activeTab === 'study-plan' && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
-          <form onSubmit={handleGeneratePlan} className="lg:col-span-5 glass-panel p-6 rounded-3xl border-slate-800 space-y-4">
-            <h3 className="text-base font-bold text-white">Create AI Study Roadmap</h3>
-            <div className="space-y-1">
-              <label className="text-xs text-slate-300 font-semibold">Goal / Target Skill</label>
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+          <form onSubmit={handleGeneratePlan} className="lg:col-span-5 surface-card p-6 rounded-xl space-y-4">
+            <h3 className="text-base font-bold text-slate-900 dark:text-white">Create Study Roadmap</h3>
+            <div className="space-y-1.5">
+              <label className="text-xs text-slate-700 dark:text-slate-300 font-semibold">Goal / Target Skill</label>
               <input
                 type="text"
                 required
                 placeholder="e.g. Master Full-Stack Web Dev in 4 Weeks"
                 value={planGoal}
                 onChange={(e) => setPlanGoal(e.target.value)}
-                className="w-full bg-slate-900 border border-slate-800 rounded-xl p-3 text-xs text-white placeholder-slate-500 focus:outline-none"
+                className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 focus:border-blue-600 rounded-lg p-2.5 text-sm text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none"
               />
             </div>
 
             <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1">
-                <label className="text-xs text-slate-300 font-semibold">Daily Study Hours</label>
+              <div className="space-y-1.5">
+                <label className="text-xs text-slate-700 dark:text-slate-300 font-semibold">Daily Study Hours</label>
                 <input
                   type="number"
                   min={1}
                   max={12}
                   value={planHours}
                   onChange={(e) => setPlanHours(e.target.value)}
-                  className="w-full bg-slate-900 border border-slate-800 rounded-xl p-3 text-xs text-white focus:outline-none"
+                  className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg p-2.5 text-sm text-slate-900 dark:text-white focus:outline-none"
                 />
               </div>
 
-              <div className="space-y-1">
-                <label className="text-xs text-slate-300 font-semibold">Skill Level</label>
+              <div className="space-y-1.5">
+                <label className="text-xs text-slate-700 dark:text-slate-300 font-semibold">Skill Level</label>
                 <select
                   value={planLevel}
                   onChange={(e) => setPlanLevel(e.target.value)}
-                  className="w-full bg-slate-900 border border-slate-800 rounded-xl p-3 text-xs text-white focus:outline-none"
+                  className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg p-2.5 text-sm text-slate-900 dark:text-white focus:outline-none"
                 >
                   <option value="Beginner">Beginner</option>
                   <option value="Intermediate">Intermediate</option>
@@ -356,25 +426,25 @@ const AITutorPage = () => {
             <button
               type="submit"
               disabled={planLoading}
-              className="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow-lg shadow-emerald-600/30 flex items-center justify-center gap-2 transition-all disabled:opacity-50"
+              className="w-full py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm flex items-center justify-center gap-2 transition-colors disabled:opacity-50"
             >
-              {planLoading ? 'Orchestrating Plan...' : 'Generate Roadmap'}
+              {planLoading ? 'Building Roadmap...' : 'Generate Roadmap'}
             </button>
           </form>
 
           <div className="lg:col-span-7">
             {generatedPlan ? (
-              <div className="glass-panel p-6 rounded-3xl border-emerald-500/30 space-y-4">
-                <h4 className="text-sm font-bold text-white">{generatedPlan.goal}</h4>
+              <div className="surface-card p-6 rounded-xl space-y-4">
+                <h4 className="text-base font-bold text-slate-900 dark:text-white">{generatedPlan.goal}</h4>
                 <div className="space-y-3">
                   {generatedPlan.schedule?.map((item, idx) => (
-                    <div key={idx} className="bg-slate-900 p-3.5 rounded-2xl border border-slate-800 space-y-2">
-                      <h5 className="text-xs font-bold text-emerald-400">{item.title}</h5>
-                      <div className="space-y-1">
+                    <div key={idx} className="bg-slate-50 dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800 space-y-2">
+                      <h5 className="text-sm font-bold text-emerald-700 dark:text-emerald-400">{item.title}</h5>
+                      <div className="space-y-1.5">
                         {item.tasks?.map((t, tIdx) => (
-                          <div key={tIdx} className="flex items-center justify-between text-xs text-slate-300">
+                          <div key={tIdx} className="flex items-center justify-between text-xs sm:text-sm text-slate-700 dark:text-slate-300">
                             <span>• {t.task}</span>
-                            <span className="text-[10px] text-slate-500">{t.time}</span>
+                            <span className="text-xs text-slate-500 font-medium">{t.time}</span>
                           </div>
                         ))}
                       </div>
@@ -383,8 +453,8 @@ const AITutorPage = () => {
                 </div>
               </div>
             ) : (
-              <div className="glass-panel p-12 rounded-3xl text-center text-slate-400 text-xs">
-                Fill in your target goal on the left to view your AI study schedule.
+              <div className="surface-card p-12 rounded-xl text-center text-slate-500 dark:text-slate-400 text-sm">
+                Fill in your target goal on the left to view your study schedule.
               </div>
             )}
           </div>
@@ -393,42 +463,45 @@ const AITutorPage = () => {
 
       {/* TAB 4: SUMMARIZER */}
       {activeTab === 'summarizer' && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
-          <form onSubmit={handleSummarize} className="lg:col-span-5 glass-panel p-6 rounded-3xl border-slate-800 space-y-4">
-            <h3 className="text-base font-bold text-white">Summarize Lesson Notes</h3>
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+          <form onSubmit={handleSummarize} className="lg:col-span-5 surface-card p-6 rounded-xl space-y-4">
+            <h3 className="text-base font-bold text-slate-900 dark:text-white">Summarize Lesson Notes</h3>
             <textarea
               rows={8}
               required
-              placeholder="Paste raw lecture transcript, notes, or article content here..."
+              placeholder="Paste lecture transcript, notes, or article content here..."
               value={summaryText}
               onChange={(e) => setSummaryText(e.target.value)}
-              className="w-full bg-slate-900 border border-slate-800 rounded-xl p-3 text-xs text-white placeholder-slate-500 focus:outline-none"
+              className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 focus:border-blue-600 rounded-lg p-3 text-sm text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none"
             />
             <button
               type="submit"
               disabled={summaryLoading}
-              className="w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs shadow-lg shadow-amber-500/20 flex items-center justify-center gap-2 transition-all disabled:opacity-50"
+              className="w-full py-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold text-sm flex items-center justify-center gap-2 transition-colors disabled:opacity-50"
             >
-              {summaryLoading ? 'Summarizing...' : 'Generate Key Points & Flashcards'}
+              {summaryLoading ? 'Summarizing...' : 'Extract Key Takeaways'}
             </button>
           </form>
 
           <div className="lg:col-span-7">
             {summaryResult ? (
-              <div className="glass-panel p-6 rounded-3xl border-amber-500/30 space-y-4">
-                <h4 className="text-sm font-bold text-amber-400">Summary</h4>
-                <p className="text-xs text-slate-200 leading-relaxed">{summaryResult.summary}</p>
+              <div className="surface-card p-6 rounded-xl space-y-4">
+                <h4 className="text-sm font-bold text-slate-900 dark:text-white">Summary</h4>
+                <p className="text-sm text-slate-700 dark:text-slate-300 leading-relaxed">{summaryResult.summary}</p>
 
-                <h4 className="text-sm font-bold text-indigo-400 pt-2">Key Takeaways</h4>
-                <ul className="space-y-1 text-xs text-slate-300">
+                <h4 className="text-sm font-bold text-blue-600 dark:text-blue-400 pt-2">Key Takeaways</h4>
+                <ul className="space-y-2 text-sm text-slate-700 dark:text-slate-300">
                   {summaryResult.keyPoints?.map((kp, i) => (
-                    <li key={i} className="flex items-center gap-2"><CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" /> {kp}</li>
+                    <li key={i} className="flex items-start gap-2">
+                      <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+                      <span>{kp}</span>
+                    </li>
                   ))}
                 </ul>
               </div>
             ) : (
-              <div className="glass-panel p-12 rounded-3xl text-center text-slate-400 text-xs">
-                Paste content on the left to extract key bullet points and revision flashcards.
+              <div className="surface-card p-12 rounded-xl text-center text-slate-500 dark:text-slate-400 text-sm">
+                Paste content on the left to extract concise summaries and key bullet points.
               </div>
             )}
           </div>
