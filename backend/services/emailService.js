@@ -18,7 +18,7 @@ const createTransporter = () => {
 export const sendEmail = async ({ to, subject, html }) => {
   const transporter = createTransporter();
   const mailOptions = {
-    from: process.env.EMAIL_FROM || '"Learnova AI" <awadhpatel177@gmail.com>',
+    from: process.env.EMAIL_FROM || '"Learnova" <no-reply@learnova.ai>',
     to,
     subject,
     html,
