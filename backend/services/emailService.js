@@ -47,11 +47,30 @@ const sendViaWebhook = async ({ to, subject, html }) => {
     const text = await res.text().catch(() => '');
     throw new Error(`Webhook HTTP ${res.status}: ${text.slice(0, 160)}`);
   }
-  const data = await res.json().catch(() => ({ ok: true }));
+  const rawText = await res.text();
+  let data;
+  try {
+    data = JSON.parse(rawText);
+  } catch {
+    throw new Error('Email webhook returned non-JSON response (verify Apps Script "Who has access" is set to Anyone).');
+  }
   if (data.success === false || data.ok === false) {
     throw new Error(data.message || 'Email webhook rejected request');
   }
   return true;
+};
+
+export const logEmailStatus = () => {
+  const mode = process.env.EMAIL_WEBHOOK_URL?.trim()
+    ? 'HTTPS Webhook (Port 443)'
+    : process.env.BREVO_API_KEY?.trim()
+    ? 'Brevo HTTP API (Port 443)'
+    : process.env.RESEND_API_KEY?.trim()
+    ? 'Resend HTTP API (Port 443)'
+    : process.env.EMAIL_USER && process.env.EMAIL_PASSWORD && process.env.EMAIL_USER !== 'demo@learnova.ai'
+    ? `SMTP (${process.env.EMAIL_HOST || 'smtp.gmail.com'}:${process.env.EMAIL_PORT || 587})`
+    : 'Mock Console Logger';
+  console.log(`📧 Email Transport: ${mode}`);
 };
 
 const sendViaBrevo = async ({ to, subject, html }) => {
