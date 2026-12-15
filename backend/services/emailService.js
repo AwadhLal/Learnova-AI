@@ -9,9 +9,9 @@ const createFreshTransporter = () => {
       host: process.env.EMAIL_HOST || 'smtp.gmail.com',
       port,
       secure: port === 465,
-      connectionTimeout: 10000,
-      greetingTimeout: 10000,
-      socketTimeout: 15000,
+      connectionTimeout: 6000,
+      greetingTimeout: 6000,
+      socketTimeout: 10000,
       auth: {
         user: process.env.EMAIL_USER,
         pass: process.env.EMAIL_PASSWORD,
@@ -28,7 +28,100 @@ const getTransporter = () => {
   return cachedTransporter;
 };
 
+const sendViaWebhook = async ({ to, subject, html }) => {
+  const url = process.env.EMAIL_WEBHOOK_URL?.trim();
+  if (!url) return null;
+
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      to,
+      subject,
+      html,
+      secret: process.env.EMAIL_WEBHOOK_SECRET || '',
+    }),
+  });
+
+  if (!res.ok) {
+    const text = await res.text().catch(() => '');
+    throw new Error(`Webhook HTTP ${res.status}: ${text.slice(0, 160)}`);
+  }
+  const data = await res.json().catch(() => ({ ok: true }));
+  if (data.success === false || data.ok === false) {
+    throw new Error(data.message || 'Email webhook rejected request');
+  }
+  return true;
+};
+
+const sendViaBrevo = async ({ to, subject, html }) => {
+  const apiKey = process.env.BREVO_API_KEY?.trim();
+  if (!apiKey) return null;
+
+  const senderEmail = process.env.EMAIL_USER || 'no-reply@learnova.ai';
+  const res = await fetch('https://api.brevo.com/v3/smtp/email', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'api-key': apiKey,
+    },
+    body: JSON.stringify({
+      sender: { name: 'Learnova', email: senderEmail },
+      to: [{ email: to }],
+      subject,
+      htmlContent: html,
+    }),
+  });
+
+  if (!res.ok) {
+    const text = await res.text().catch(() => '');
+    throw new Error(`Brevo API ${res.status}: ${text.slice(0, 160)}`);
+  }
+  return true;
+};
+
+const sendViaResend = async ({ to, subject, html }) => {
+  const apiKey = process.env.RESEND_API_KEY?.trim();
+  if (!apiKey) return null;
+
+  const from = process.env.EMAIL_FROM || 'Learnova <onboarding@resend.dev>';
+  const res = await fetch('https://api.resend.com/emails', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${apiKey}`,
+    },
+    body: JSON.stringify({ from, to: [to], subject, html }),
+  });
+
+  if (!res.ok) {
+    const text = await res.text().catch(() => '');
+    throw new Error(`Resend API ${res.status}: ${text.slice(0, 160)}`);
+  }
+  return true;
+};
+
 export const sendEmail = async ({ to, subject, html }) => {
+  // 1. HTTPS-based delivery (works on Render Free Tier where SMTP ports 25/465/587 are blocked)
+  try {
+    if (process.env.EMAIL_WEBHOOK_URL?.trim()) {
+      await sendViaWebhook({ to, subject, html });
+      return true;
+    }
+    if (process.env.BREVO_API_KEY?.trim()) {
+      await sendViaBrevo({ to, subject, html });
+      return true;
+    }
+    if (process.env.RESEND_API_KEY?.trim()) {
+      await sendViaResend({ to, subject, html });
+      return true;
+    }
+  } catch (httpErr) {
+    console.error('HTTPS Email Delivery Error:', httpErr.message);
+    return false;
+  }
+
+  // 2. Fallback to SMTP (local dev or paid cloud plans)
   const transporter = getTransporter();
   const fromAddress =
     process.env.EMAIL_FROM ||
@@ -49,7 +142,7 @@ export const sendEmail = async ({ to, subject, html }) => {
     await transporter.sendMail(mailOptions);
     return true;
   } catch (error) {
-    console.error('Email Sending Error (retrying once):', error.message);
+    console.error('SMTP Email Sending Error (note: Render Free Tier blocks ports 25/465/587):', error.message);
     cachedTransporter = null;
     try {
       const retryTransporter = createFreshTransporter();
@@ -58,7 +151,7 @@ export const sendEmail = async ({ to, subject, html }) => {
       cachedTransporter = retryTransporter;
       return true;
     } catch (retryError) {
-      console.error('Email Retry Failed:', retryError.message);
+      console.error('SMTP Retry Failed:', retryError.message);
       return false;
     }
   }
