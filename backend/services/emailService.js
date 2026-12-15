@@ -39,7 +39,7 @@ const sendViaWebhook = async ({ to, subject, html }) => {
       to,
       subject,
       html,
-      secret: process.env.EMAIL_WEBHOOK_SECRET || '',
+      secret: process.env.EMAIL_WEBHOOK_SECRET?.trim() || '',
     }),
   });
 
@@ -64,12 +64,12 @@ export const logEmailStatus = () => {
   const mode = process.env.EMAIL_WEBHOOK_URL?.trim()
     ? 'HTTPS Webhook (Port 443)'
     : process.env.BREVO_API_KEY?.trim()
-    ? 'Brevo HTTP API (Port 443)'
-    : process.env.RESEND_API_KEY?.trim()
-    ? 'Resend HTTP API (Port 443)'
-    : process.env.EMAIL_USER && process.env.EMAIL_PASSWORD && process.env.EMAIL_USER !== 'demo@learnova.ai'
-    ? `SMTP (${process.env.EMAIL_HOST || 'smtp.gmail.com'}:${process.env.EMAIL_PORT || 587})`
-    : 'Mock Console Logger';
+      ? 'Brevo HTTP API (Port 443)'
+      : process.env.RESEND_API_KEY?.trim()
+        ? 'Resend HTTP API (Port 443)'
+        : process.env.EMAIL_USER && process.env.EMAIL_PASSWORD && process.env.EMAIL_USER !== 'demo@learnova.ai'
+          ? `SMTP (${process.env.EMAIL_HOST || 'smtp.gmail.com'}:${process.env.EMAIL_PORT || 587})`
+          : 'Mock Console Logger';
   console.log(`📧 Email Transport: ${mode}`);
 };
 
