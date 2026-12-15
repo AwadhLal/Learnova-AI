@@ -18,7 +18,7 @@ const Login = () => {
       const { default: API } = await import('../services/api');
       await API.post('/auth/resend-verification', { email: unverifiedEmail });
       addToast('Verification code resent successfully.', 'success');
-      navigate('/register');
+      navigate('/register', { state: { verifyEmail: unverifiedEmail } });
     } catch (err) {
       addToast(err.response?.data?.message || 'Failed to resend code', 'error');
     }

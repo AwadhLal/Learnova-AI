@@ -1,22 +1,33 @@
 import nodemailer from 'nodemailer';
 
-const createTransporter = () => {
+let cachedTransporter = null;
+
+const getTransporter = () => {
+  if (cachedTransporter) return cachedTransporter;
+
   if (process.env.EMAIL_USER && process.env.EMAIL_PASSWORD && process.env.EMAIL_USER !== 'demo@learnova.ai') {
-    return nodemailer.createTransport({
+    cachedTransporter = nodemailer.createTransport({
       host: process.env.EMAIL_HOST || 'smtp.gmail.com',
       port: Number(process.env.EMAIL_PORT) || 587,
       secure: false,
+      pool: true,
+      maxConnections: 3,
+      maxMessages: 50,
+      connectionTimeout: 10000,
+      greetingTimeout: 10000,
+      socketTimeout: 15000,
       auth: {
         user: process.env.EMAIL_USER,
         pass: process.env.EMAIL_PASSWORD,
       },
     });
+    return cachedTransporter;
   }
   return null;
 };
 
 export const sendEmail = async ({ to, subject, html }) => {
-  const transporter = createTransporter();
+  const transporter = getTransporter();
   const mailOptions = {
     from: process.env.EMAIL_FROM || '"Learnova" <no-reply@learnova.ai>',
     to,
@@ -39,87 +50,77 @@ export const sendEmail = async ({ to, subject, html }) => {
 };
 
 export const getWelcomeEmailTemplate = (name) => `
-<div style="font-family: Arial, sans-serif; background-color: #0f172a; color: #f8fafc; padding: 30px; border-radius: 12px;">
-  <div style="max-width: 600px; margin: 0 auto; background-color: #1e293b; padding: 24px; border-radius: 8px; border: 1px solid #334155;">
-    <h1 style="color: #6366f1; margin-bottom: 12px;">Welcome to Learnova AI, ${name}! 🚀</h1>
-    <p style="font-size: 16px; line-height: 1.5; color: #cbd5e1;">
-      We're thrilled to have you join our next-generation AI-powered learning platform. Learn smarter, master skills faster, and achieve your goals with personalized AI tutoring.
+<div style="font-family: Arial, sans-serif; background-color: #f8fafc; color: #0f172a; padding: 24px;">
+  <div style="max-width: 560px; margin: 0 auto; background-color: #ffffff; padding: 28px; border-radius: 12px; border: 1px solid #e2e8f0;">
+    <h2 style="color: #2563eb; margin: 0 0 12px 0;">Welcome to Learnova, ${name}</h2>
+    <p style="font-size: 15px; line-height: 1.6; color: #475569;">
+      Your account is verified and ready. Browse structured courses, track your progress, and use the built-in study tools anytime.
     </p>
-    <div style="margin-top: 24px; padding: 16px; background-color: #0f172a; border-radius: 6px; border-left: 4px solid #6366f1;">
-      <p style="margin: 0; font-weight: bold; color: #818cf8;">Quick Tip:</p>
-      <p style="margin: 4px 0 0 0; color: #94a3b8;">Try out the AI Tutor inside any lesson to get step-by-step hints and instant explanations!</p>
-    </div>
-    <p style="margin-top: 24px; color: #64748b; font-size: 14px;">The Learnova AI Team</p>
+    <p style="margin-top: 24px; color: #64748b; font-size: 13px;">The Learnova Team</p>
   </div>
 </div>
 `;
 
 export const getPaymentReceiptEmailTemplate = (name, courseTitle, amount, orderId) => `
-<div style="font-family: Arial, sans-serif; background-color: #0f172a; color: #f8fafc; padding: 30px; border-radius: 12px;">
-  <div style="max-width: 600px; margin: 0 auto; background-color: #1e293b; padding: 24px; border-radius: 8px; border: 1px solid #334155;">
-    <h2 style="color: #22c55e;">Payment Confirmed! 🎉</h2>
-    <p style="color: #cbd5e1;">Hi ${name}, thank you for your enrollment.</p>
-    <div style="background-color: #0f172a; padding: 16px; border-radius: 6px; margin: 20px 0;">
-      <p style="margin: 4px 0; color: #94a3b8;"><strong>Course:</strong> ${courseTitle}</p>
-      <p style="margin: 4px 0; color: #94a3b8;"><strong>Amount Paid:</strong> ₹${amount}</p>
-      <p style="margin: 4px 0; color: #94a3b8;"><strong>Order ID:</strong> ${orderId}</p>
-      <p style="margin: 4px 0; color: #94a3b8;"><strong>Status:</strong> Successful (Test Mode)</p>
+<div style="font-family: Arial, sans-serif; background-color: #f8fafc; color: #0f172a; padding: 24px;">
+  <div style="max-width: 560px; margin: 0 auto; background-color: #ffffff; padding: 28px; border-radius: 12px; border: 1px solid #e2e8f0;">
+    <h2 style="color: #059669; margin: 0 0 12px 0;">Enrollment Confirmed</h2>
+    <p style="color: #475569; font-size: 15px;">Hi ${name}, thank you for enrolling.</p>
+    <div style="background-color: #f8fafc; padding: 16px; border-radius: 8px; border: 1px solid #e2e8f0; margin: 18px 0; font-size: 14px; color: #334155;">
+      <p style="margin: 4px 0;"><strong>Course:</strong> ${courseTitle}</p>
+      <p style="margin: 4px 0;"><strong>Amount Paid:</strong> ₹${amount}</p>
+      <p style="margin: 4px 0;"><strong>Order ID:</strong> ${orderId}</p>
+      <p style="margin: 4px 0;"><strong>Status:</strong> Successful</p>
     </div>
-    <p style="color: #cbd5e1;">You now have full access to all course lessons, AI study tools, and quizzes.</p>
+    <p style="color: #475569; font-size: 14px;">You now have full access to all lessons, quizzes, and study tools.</p>
   </div>
 </div>
 `;
 
 export const getVerificationEmailTemplate = (name, code) => `
-<div style="font-family: Arial, sans-serif; background-color: #0f172a; color: #f8fafc; padding: 30px; border-radius: 12px;">
-  <div style="max-width: 600px; margin: 0 auto; background-color: #1e293b; padding: 24px; border-radius: 8px; border: 1px solid #334155;">
-    <h1 style="color: #6366f1; margin-bottom: 12px;">Verify your email address</h1>
-    <p style="font-size: 16px; line-height: 1.5; color: #cbd5e1;">
+<div style="font-family: Arial, sans-serif; background-color: #f8fafc; color: #0f172a; padding: 24px;">
+  <div style="max-width: 560px; margin: 0 auto; background-color: #ffffff; padding: 28px; border-radius: 12px; border: 1px solid #e2e8f0;">
+    <h2 style="color: #0f172a; margin: 0 0 12px 0;">Verify your email address</h2>
+    <p style="font-size: 15px; line-height: 1.6; color: #475569;">
       Hi ${name},<br/><br/>
-      Thank you for signing up for Learnova AI! Please use the following 6-digit verification code to complete your registration.
+      Use this 6-digit verification code to complete your Learnova sign up:
     </p>
-    <div style="margin: 24px 0; padding: 16px; background-color: #0f172a; border-radius: 6px; text-align: center;">
-      <span style="font-size: 32px; font-weight: bold; letter-spacing: 4px; color: #818cf8;">${code}</span>
+    <div style="margin: 22px 0; padding: 16px; background-color: #f1f5f9; border-radius: 8px; text-align: center;">
+      <span style="font-size: 30px; font-weight: bold; letter-spacing: 6px; color: #2563eb;">${code}</span>
     </div>
-    <p style="font-size: 14px; color: #94a3b8;">
-      This code will expire in 5 minutes. If you did not request this, please ignore this email.
+    <p style="font-size: 13px; color: #64748b;">
+      This code expires in 5 minutes. If you did not request this, you can safely ignore this email.
     </p>
-    <p style="margin-top: 24px; color: #64748b; font-size: 14px;">Learnova AI<br/>Learn Smarter. Grow Faster.</p>
   </div>
 </div>
 `;
 
 export const getPasswordResetEmailTemplate = (name, code) => `
-<div style="font-family: Arial, sans-serif; background-color: #0f172a; color: #f8fafc; padding: 30px; border-radius: 12px;">
-  <div style="max-width: 600px; margin: 0 auto; background-color: #1e293b; padding: 24px; border-radius: 8px; border: 1px solid #334155;">
-    <h1 style="color: #6366f1; margin-bottom: 12px;">Reset your password</h1>
-    <p style="font-size: 16px; line-height: 1.5; color: #cbd5e1;">
+<div style="font-family: Arial, sans-serif; background-color: #f8fafc; color: #0f172a; padding: 24px;">
+  <div style="max-width: 560px; margin: 0 auto; background-color: #ffffff; padding: 28px; border-radius: 12px; border: 1px solid #e2e8f0;">
+    <h2 style="color: #0f172a; margin: 0 0 12px 0;">Reset your password</h2>
+    <p style="font-size: 15px; line-height: 1.6; color: #475569;">
       Hi ${name},<br/><br/>
-      We received a request to reset your password. Use the 6-digit code below to proceed:
+      Use the 6-digit code below to reset your Learnova password:
     </p>
-    <div style="margin: 24px 0; padding: 16px; background-color: #0f172a; border-radius: 6px; text-align: center;">
-      <span style="font-size: 32px; font-weight: bold; letter-spacing: 4px; color: #818cf8;">${code}</span>
+    <div style="margin: 22px 0; padding: 16px; background-color: #f1f5f9; border-radius: 8px; text-align: center;">
+      <span style="font-size: 30px; font-weight: bold; letter-spacing: 6px; color: #2563eb;">${code}</span>
     </div>
-    <p style="font-size: 14px; color: #94a3b8;">
-      This code will expire in 5 minutes. For security reasons, do not share this code with anyone.
+    <p style="font-size: 13px; color: #64748b;">
+      This code expires in 5 minutes. Do not share this code with anyone.
     </p>
-    <p style="margin-top: 24px; color: #64748b; font-size: 14px;">Learnova AI<br/>Learn Smarter. Grow Faster.</p>
   </div>
 </div>
 `;
 
 export const getPasswordResetConfirmationTemplate = (name) => `
-<div style="font-family: Arial, sans-serif; background-color: #0f172a; color: #f8fafc; padding: 30px; border-radius: 12px;">
-  <div style="max-width: 600px; margin: 0 auto; background-color: #1e293b; padding: 24px; border-radius: 8px; border: 1px solid #334155;">
-    <h1 style="color: #22c55e; margin-bottom: 12px;">Password Updated Successfully! 🎉</h1>
-    <p style="font-size: 16px; line-height: 1.5; color: #cbd5e1;">
+<div style="font-family: Arial, sans-serif; background-color: #f8fafc; color: #0f172a; padding: 24px;">
+  <div style="max-width: 560px; margin: 0 auto; background-color: #ffffff; padding: 28px; border-radius: 12px; border: 1px solid #e2e8f0;">
+    <h2 style="color: #059669; margin: 0 0 12px 0;">Password Updated</h2>
+    <p style="font-size: 15px; line-height: 1.6; color: #475569;">
       Hi ${name},<br/><br/>
-      Your password has been successfully reset. You can now log in using your new password.
+      Your Learnova password has been updated. You can now sign in with your new password.
     </p>
-    <p style="font-size: 14px; color: #94a3b8; margin-top: 16px;">
-      If you did not make this change, please contact our support team immediately.
-    </p>
-    <p style="margin-top: 24px; color: #64748b; font-size: 14px;">Learnova AI<br/>Learn Smarter. Grow Faster.</p>
   </div>
 </div>
 `;

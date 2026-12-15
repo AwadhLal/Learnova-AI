@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import API from '../services/api';
 import { useToast } from '../context/ToastContext';
@@ -7,12 +7,20 @@ import { KeyRound, Mail, ArrowRight } from 'lucide-react';
 const ForgotPassword = () => {
   const [email, setEmail] = useState('');
   const [loading, setLoading] = useState(false);
+  const [resending, setResending] = useState(false);
+  const [cooldown, setCooldown] = useState(0);
   const [step, setStep] = useState(1);
   const [resetCode, setResetCode] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const { addToast } = useToast();
   const navigate = useNavigate();
+
+  useEffect(() => {
+    if (cooldown <= 0) return;
+    const timer = setTimeout(() => setCooldown((c) => c - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [cooldown]);
 
   const handleRequestSubmit = async (e) => {
     e.preventDefault();
@@ -21,6 +29,7 @@ const ForgotPassword = () => {
       const res = await API.post('/auth/forgot-password', { email });
       if (res.data.success) {
         addToast('Password reset code sent to your email!', 'success');
+        setCooldown(60);
         setStep(2);
       }
     } catch (err) {
@@ -33,6 +42,22 @@ const ForgotPassword = () => {
       }
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleResendCode = async () => {
+    if (!email.trim() || resending || cooldown > 0) return;
+    setResending(true);
+    try {
+      const res = await API.post('/auth/forgot-password', { email });
+      if (res.data.success) {
+        setCooldown(60);
+        addToast('New reset code sent to your email!', 'success');
+      }
+    } catch (err) {
+      addToast(err.response?.data?.message || 'Failed to resend reset code', 'error');
+    } finally {
+      setResending(false);
     }
   };
 
@@ -74,7 +99,7 @@ const ForgotPassword = () => {
 
   return (
     <div className="min-h-[82vh] flex items-center justify-center px-4 py-12 bg-slate-50 dark:bg-slate-950">
-      <div className="max-w-md w-full surface-card rounded-2xl p-8 shadow-sm space-y-6">
+      <div className="max-w-md w-full surface-card rounded-2xl p-6 sm:p-8 shadow-sm space-y-6">
         <div className="text-center space-y-2">
           <div className="w-11 h-11 rounded-xl bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-800 flex items-center justify-center mx-auto">
             <KeyRound className="w-5 h-5 text-blue-600 dark:text-blue-400" />
@@ -162,6 +187,24 @@ const ForgotPassword = () => {
             >
               {loading ? 'Verifying...' : 'Verify Code'} <ArrowRight className="w-4 h-4" />
             </button>
+
+            <div className="flex items-center justify-between text-xs pt-1">
+              <button
+                type="button"
+                onClick={handleResendCode}
+                disabled={resending || cooldown > 0}
+                className="text-blue-600 dark:text-blue-400 font-semibold hover:underline disabled:opacity-50"
+              >
+                {resending ? 'Sending...' : cooldown > 0 ? `Resend in ${cooldown}s` : 'Resend Code'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setStep(1)}
+                className="text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
+              >
+                Back
+              </button>
+            </div>
           </form>
         )}
 

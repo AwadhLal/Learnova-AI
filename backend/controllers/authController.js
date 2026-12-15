@@ -8,19 +8,20 @@ import crypto from 'crypto';
 // @route POST /api/auth/register
 export const register = async (req, res, next) => {
   try {
-    const { name, email, password } = req.body;
+    const name = req.body.name?.trim();
+    const email = req.body.email?.trim().toLowerCase();
+    const password = req.body.password;
 
     if (!name || !email || !password) {
       return res.status(400).json({ success: false, message: 'Please provide all required fields' });
     }
 
     let user = await User.findOne({ email });
-    
+
     if (user) {
       if (user.isVerified) {
         return res.status(400).json({ success: false, message: 'Email is already registered' });
       } else {
-        // Update existing unverified user
         user.name = name;
         user.password = password;
       }
@@ -45,11 +46,11 @@ export const register = async (req, res, next) => {
     user.lastVerificationCodeSentAt = Date.now();
     await user.save();
 
-    await sendEmail({
+    sendEmail({
       to: user.email,
-      subject: 'Learnova AI - Verification Code',
+      subject: 'Learnova - Verification Code',
       html: getVerificationEmailTemplate(user.name, code),
-    });
+    }).catch(err => console.error('Verification email error:', err.message));
 
     res.status(200).json({
       success: true,
@@ -65,7 +66,8 @@ export const register = async (req, res, next) => {
 // @route POST /api/auth/verify-email
 export const verifyEmail = async (req, res, next) => {
   try {
-    const { email, code } = req.body;
+    const email = req.body.email?.trim().toLowerCase();
+    const code = req.body.code?.trim();
     const user = await User.findOne({ email });
 
     if (!user) return res.status(400).json({ success: false, message: 'User not found' });
@@ -116,12 +118,14 @@ export const verifyEmail = async (req, res, next) => {
 // @route POST /api/auth/resend-verification
 export const resendVerificationEmail = async (req, res, next) => {
   try {
-    const { email } = req.body;
+    const email = req.body.email?.trim().toLowerCase();
+    if (!email) return res.status(400).json({ success: false, message: 'Email is required' });
+
     const user = await User.findOne({ email });
 
     if (!user) return res.status(400).json({ success: false, message: 'User not found' });
     if (user.isVerified) return res.status(400).json({ success: false, message: 'Email is already verified' });
-    
+
     if (user.lastVerificationCodeSentAt && Date.now() - user.lastVerificationCodeSentAt < 60000) {
       return res.status(400).json({ success: false, message: 'Please wait 60 seconds before requesting a new code' });
     }
@@ -133,11 +137,11 @@ export const resendVerificationEmail = async (req, res, next) => {
     user.lastVerificationCodeSentAt = Date.now();
     await user.save();
 
-    await sendEmail({
+    sendEmail({
       to: user.email,
-      subject: 'Learnova AI - Verification Code',
+      subject: 'Learnova - Verification Code',
       html: getVerificationEmailTemplate(user.name, code),
-    });
+    }).catch(err => console.error('Resend verification email error:', err.message));
 
     res.json({ success: true, message: 'Verification code resent' });
   } catch (error) {
@@ -149,7 +153,8 @@ export const resendVerificationEmail = async (req, res, next) => {
 // @route POST /api/auth/login
 export const login = async (req, res, next) => {
   try {
-    const { email, password } = req.body;
+    const email = req.body.email?.trim().toLowerCase();
+    const password = req.body.password;
 
     if (!email || !password) {
       return res.status(400).json({ success: false, message: 'Please provide email and password' });
@@ -200,7 +205,8 @@ export const login = async (req, res, next) => {
 // @route POST /api/auth/admin-login
 export const adminLogin = async (req, res, next) => {
   try {
-    const { email, password } = req.body;
+    const email = req.body.email?.trim().toLowerCase();
+    const password = req.body.password;
 
     const user = await User.findOne({ email }).select('+password');
     if (!user || !(await user.matchPassword(password))) {
@@ -280,7 +286,10 @@ export const updateProfile = async (req, res, next) => {
 // @route POST /api/auth/forgot-password
 export const forgotPassword = async (req, res, next) => {
   try {
-    const { email } = req.body;
+    const email = req.body.email?.trim().toLowerCase();
+    if (!email) {
+      return res.status(400).json({ success: false, message: 'Email is required' });
+    }
     const user = await User.findOne({ email });
 
     if (!user) {
@@ -299,11 +308,11 @@ export const forgotPassword = async (req, res, next) => {
 
     await user.save();
 
-    await sendEmail({
+    sendEmail({
       to: user.email,
-      subject: 'Learnova AI - Password Reset Code',
+      subject: 'Learnova - Password Reset Code',
       html: getPasswordResetEmailTemplate(user.name, code),
-    });
+    }).catch(err => console.error('Password reset email error:', err.message));
 
     res.json({ success: true, message: 'Password reset code sent to email' });
   } catch (error) {
@@ -315,7 +324,8 @@ export const forgotPassword = async (req, res, next) => {
 // @route POST /api/auth/verify-reset-code
 export const verifyResetCode = async (req, res, next) => {
   try {
-    const { email, code } = req.body;
+    const email = req.body.email?.trim().toLowerCase();
+    const code = req.body.code?.trim();
     const user = await User.findOne({ email });
 
     if (!user) return res.status(400).json({ success: false, message: 'User not found' });
@@ -340,7 +350,9 @@ export const verifyResetCode = async (req, res, next) => {
 // @route POST /api/auth/reset-password
 export const resetPassword = async (req, res, next) => {
   try {
-    const { email, code, password } = req.body;
+    const email = req.body.email?.trim().toLowerCase();
+    const code = req.body.code?.trim();
+    const password = req.body.password;
     const user = await User.findOne({ email });
 
     if (!user) return res.status(400).json({ success: false, message: 'User not found' });
@@ -359,19 +371,18 @@ export const resetPassword = async (req, res, next) => {
     user.resetPasswordCode = undefined;
     user.resetPasswordCodeExpires = undefined;
     user.resetPasswordAttempts = 0;
-    
-    // Auto verify if they reset password
+
     if (!user.isVerified) {
       user.isVerified = true;
     }
 
     await user.save();
 
-    await sendEmail({
+    sendEmail({
       to: user.email,
-      subject: 'Learnova AI - Password Updated',
+      subject: 'Learnova - Password Updated',
       html: getPasswordResetConfirmationTemplate(user.name),
-    });
+    }).catch(err => console.error('Password confirmation email error:', err.message));
 
     res.json({ success: true, message: 'Password reset successful' });
   } catch (error) {

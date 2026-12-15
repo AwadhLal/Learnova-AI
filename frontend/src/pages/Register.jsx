@@ -1,19 +1,31 @@
-import React, { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import React, { useState, useEffect } from 'react';
+import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
+import API from '../services/api';
 import { GraduationCap, User, Mail, Lock, ArrowRight } from 'lucide-react';
 
 const Register = () => {
+  const location = useLocation();
+  const initialVerifyEmail = location.state?.verifyEmail || '';
+
   const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(initialVerifyEmail);
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
-  const [step, setStep] = useState(1);
+  const [resending, setResending] = useState(false);
+  const [cooldown, setCooldown] = useState(initialVerifyEmail ? 60 : 0);
+  const [step, setStep] = useState(initialVerifyEmail ? 2 : 1);
   const [verificationCode, setVerificationCode] = useState('');
   const { register, verifyEmail } = useAuth();
   const { addToast } = useToast();
   const navigate = useNavigate();
+
+  useEffect(() => {
+    if (cooldown <= 0) return;
+    const timer = setTimeout(() => setCooldown((c) => c - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [cooldown]);
 
   const handleRegisterSubmit = async (e) => {
     e.preventDefault();
@@ -22,13 +34,20 @@ const Register = () => {
       const res = await register(name, email, password);
       if (res.isUnverified) {
         setStep(2);
+        setCooldown(60);
         addToast('Verification code sent to your email', 'success');
       } else {
         addToast('Account created successfully!', 'success');
         navigate('/dashboard');
       }
     } catch (err) {
-      addToast(err.response?.data?.message || 'Registration failed', 'error');
+      const msg = err.response?.data?.message || 'Registration failed';
+      if (msg.includes('wait 60 seconds')) {
+        setStep(2);
+        addToast('A verification code was recently sent. Please check your email.', 'info');
+      } else {
+        addToast(msg, 'error');
+      }
     } finally {
       setLoading(false);
     }
@@ -49,17 +68,22 @@ const Register = () => {
   };
 
   const handleResend = async () => {
+    if (!email.trim() || resending || cooldown > 0) return;
+    setResending(true);
     try {
-      const res = await register(name, email, password);
-      addToast(res.message || 'Verification code resent', 'success');
+      const res = await API.post('/auth/resend-verification', { email });
+      setCooldown(60);
+      addToast(res.data.message || 'Verification code resent', 'success');
     } catch (err) {
       addToast(err.response?.data?.message || 'Failed to resend code', 'error');
+    } finally {
+      setResending(false);
     }
   };
 
   return (
     <div className="min-h-[82vh] flex items-center justify-center px-4 py-12 bg-slate-50 dark:bg-slate-950">
-      <div className="max-w-md w-full surface-card rounded-2xl p-8 shadow-sm space-y-6">
+      <div className="max-w-md w-full surface-card rounded-2xl p-6 sm:p-8 shadow-sm space-y-6">
         {step === 1 ? (
           <>
             <div className="text-center space-y-2">
@@ -169,10 +193,21 @@ const Register = () => {
               </button>
             </form>
 
-            <div className="pt-4 border-t border-slate-200 dark:border-slate-800 text-center text-xs text-slate-500 dark:text-slate-400 flex flex-col gap-1.5">
-              <span>Didn't receive the code?</span>
-              <button onClick={handleResend} className="text-emerald-600 dark:text-emerald-400 font-semibold hover:underline">
-                Resend Code
+            <div className="pt-4 border-t border-slate-200 dark:border-slate-800 text-center text-xs text-slate-500 dark:text-slate-400 flex flex-col gap-2">
+              <button
+                type="button"
+                onClick={handleResend}
+                disabled={resending || cooldown > 0}
+                className="text-emerald-600 dark:text-emerald-400 font-semibold hover:underline disabled:opacity-50"
+              >
+                {resending ? 'Sending code...' : cooldown > 0 ? `Resend code in ${cooldown}s` : 'Resend Code'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setStep(1)}
+                className="text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
+              >
+                Change email address
               </button>
             </div>
           </>
