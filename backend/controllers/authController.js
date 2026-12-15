@@ -99,7 +99,7 @@ export const verifyEmail = async (req, res, next) => {
 
     sendEmail({
       to: user.email,
-      subject: 'Welcome to Learnova AI! 🚀',
+      subject: 'Welcome to Learnova',
       html: getWelcomeEmailTemplate(user.name),
     }).catch(err => console.error('Welcome email error:', err.message));
 

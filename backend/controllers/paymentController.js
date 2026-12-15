@@ -129,7 +129,7 @@ export const verifyPayment = async (req, res, next) => {
     const course = await Course.findById(courseId);
     sendEmail({
       to: req.user.email,
-      subject: 'Enrollment Confirmed - Learnova AI',
+      subject: 'Enrollment Confirmed - Learnova',
       html: getPaymentReceiptEmailTemplate(req.user.name, course ? course.title : 'Course', payment ? payment.amount : 0, razorpayOrderId),
     }).catch(err => console.error('Payment receipt email error:', err.message));
 
