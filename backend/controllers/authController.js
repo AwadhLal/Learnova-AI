@@ -46,11 +46,17 @@ export const register = async (req, res, next) => {
     user.lastVerificationCodeSentAt = Date.now();
     await user.save();
 
-    sendEmail({
+    const sent = await sendEmail({
       to: user.email,
       subject: 'Learnova - Verification Code',
       html: getVerificationEmailTemplate(user.name, code),
-    }).catch(err => console.error('Verification email error:', err.message));
+    });
+
+    if (!sent) {
+      user.lastVerificationCodeSentAt = undefined;
+      await user.save();
+      return res.status(500).json({ success: false, message: 'Failed to send verification email. Please try again.' });
+    }
 
     res.status(200).json({
       success: true,
@@ -137,11 +143,17 @@ export const resendVerificationEmail = async (req, res, next) => {
     user.lastVerificationCodeSentAt = Date.now();
     await user.save();
 
-    sendEmail({
+    const sent = await sendEmail({
       to: user.email,
       subject: 'Learnova - Verification Code',
       html: getVerificationEmailTemplate(user.name, code),
-    }).catch(err => console.error('Resend verification email error:', err.message));
+    });
+
+    if (!sent) {
+      user.lastVerificationCodeSentAt = undefined;
+      await user.save();
+      return res.status(500).json({ success: false, message: 'Failed to send verification email. Please try again.' });
+    }
 
     res.json({ success: true, message: 'Verification code resent' });
   } catch (error) {
@@ -308,11 +320,17 @@ export const forgotPassword = async (req, res, next) => {
 
     await user.save();
 
-    sendEmail({
+    const sent = await sendEmail({
       to: user.email,
       subject: 'Learnova - Password Reset Code',
       html: getPasswordResetEmailTemplate(user.name, code),
-    }).catch(err => console.error('Password reset email error:', err.message));
+    });
+
+    if (!sent) {
+      user.lastResetCodeSentAt = undefined;
+      await user.save();
+      return res.status(500).json({ success: false, message: 'Failed to send reset code email. Please try again.' });
+    }
 
     res.json({ success: true, message: 'Password reset code sent to email' });
   } catch (error) {

@@ -2,17 +2,13 @@ import nodemailer from 'nodemailer';
 
 let cachedTransporter = null;
 
-const getTransporter = () => {
-  if (cachedTransporter) return cachedTransporter;
-
+const createFreshTransporter = () => {
   if (process.env.EMAIL_USER && process.env.EMAIL_PASSWORD && process.env.EMAIL_USER !== 'demo@learnova.ai') {
-    cachedTransporter = nodemailer.createTransport({
+    const port = Number(process.env.EMAIL_PORT) || 587;
+    return nodemailer.createTransport({
       host: process.env.EMAIL_HOST || 'smtp.gmail.com',
-      port: Number(process.env.EMAIL_PORT) || 587,
-      secure: false,
-      pool: true,
-      maxConnections: 3,
-      maxMessages: 50,
+      port,
+      secure: port === 465,
       connectionTimeout: 10000,
       greetingTimeout: 10000,
       socketTimeout: 15000,
@@ -21,15 +17,22 @@ const getTransporter = () => {
         pass: process.env.EMAIL_PASSWORD,
       },
     });
-    return cachedTransporter;
   }
   return null;
 };
 
+const getTransporter = () => {
+  if (!cachedTransporter) {
+    cachedTransporter = createFreshTransporter();
+  }
+  return cachedTransporter;
+};
+
 export const sendEmail = async ({ to, subject, html }) => {
   const transporter = getTransporter();
+  const fromAddress = process.env.EMAIL_FROM || (process.env.EMAIL_USER ? `"Learnova" <${process.env.EMAIL_USER}>` : '"Learnova" <no-reply@learnova.ai>');
   const mailOptions = {
-    from: process.env.EMAIL_FROM || '"Learnova" <no-reply@learnova.ai>',
+    from: fromAddress,
     to,
     subject,
     html,
@@ -44,8 +47,18 @@ export const sendEmail = async ({ to, subject, html }) => {
     await transporter.sendMail(mailOptions);
     return true;
   } catch (error) {
-    console.error('Email Sending Error:', error.message);
-    return false;
+    console.error('Email Sending Error (retrying once):', error.message);
+    cachedTransporter = null;
+    try {
+      const retryTransporter = createFreshTransporter();
+      if (!retryTransporter) return false;
+      await retryTransporter.sendMail(mailOptions);
+      cachedTransporter = retryTransporter;
+      return true;
+    } catch (retryError) {
+      console.error('Email Retry Failed:', retryError.message);
+      return false;
+    }
   }
 };
 
