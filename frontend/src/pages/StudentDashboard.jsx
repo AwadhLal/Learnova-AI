@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import API from '../services/api';
+import CertificateModal from '../components/common/CertificateModal';
 import {
   Flame,
   Award,
@@ -13,13 +14,16 @@ import {
   BookOpen,
   Calendar,
   TrendingUp,
-  Lightbulb
+  Lightbulb,
+  Download
 } from 'lucide-react';
 
 const StudentDashboard = () => {
   const { user } = useAuth();
   const navigate = useNavigate();
   const [enrollments, setEnrollments] = useState([]);
+  const [certificates, setCertificates] = useState([]);
+  const [selectedCert, setSelectedCert] = useState(null);
   const [quizAttempts, setQuizAttempts] = useState([]);
   const [aiInsight, setAiInsight] = useState(null);
   const [recommendations, setRecommendations] = useState([]);
@@ -29,11 +33,12 @@ const StudentDashboard = () => {
   useEffect(() => {
     const fetchDashboardData = async () => {
       try {
-        const [enRes, recRes, planRes, quizRes] = await Promise.all([
+        const [enRes, recRes, planRes, quizRes, certRes] = await Promise.all([
           API.get('/enrollments/my'),
           API.get('/ai/recommendations'),
           API.get('/ai/study-plan/my'),
-          API.get('/quizzes/my-attempts')
+          API.get('/quizzes/my-attempts'),
+          API.get('/learning/certificates/my')
         ]);
 
         if (enRes.data.success) setEnrollments(enRes.data.enrollments || []);
@@ -43,6 +48,7 @@ const StudentDashboard = () => {
         }
         if (planRes.data.success) setStudyPlan(planRes.data.studyPlan);
         if (quizRes.data.success) setQuizAttempts(quizRes.data.attempts || []);
+        if (certRes.data.success) setCertificates(certRes.data.certificates || []);
       } catch (err) {
         console.warn('Dashboard fetch error:', err.message);
       } finally {
@@ -112,8 +118,8 @@ const StudentDashboard = () => {
             <span>Courses Completed</span>
             <Award className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
           </div>
-          <div className="text-2xl sm:text-3xl font-bold text-slate-900 dark:text-white">{completedCount} / {enrollments.length}</div>
-          <p className="text-xs text-slate-500 dark:text-slate-400">Certificates unlocked at 100%</p>
+          <div className="text-2xl sm:text-3xl font-bold text-slate-900 dark:text-white">{certificates.length}</div>
+          <p className="text-xs text-slate-500 dark:text-slate-400">{completedCount} of {enrollments.length} courses completed</p>
         </div>
 
         <div className="surface-card p-5 rounded-xl space-y-1.5">
@@ -225,6 +231,37 @@ const StudentDashboard = () => {
         )}
       </div>
 
+      {/* Earned Certificates */}
+      {certificates.length > 0 && (
+        <div className="space-y-4">
+          <h2 className="text-lg sm:text-xl font-bold text-slate-900 dark:text-white flex items-center gap-2">
+            <Award className="w-5 h-5 text-emerald-600 dark:text-emerald-400" /> Earned Certificates ({certificates.length})
+          </h2>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {certificates.map((cert) => (
+              <div key={cert._id} className="surface-card p-5 rounded-xl flex flex-col justify-between gap-4 border-l-4 border-l-emerald-600">
+                <div className="space-y-1">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
+                    {cert.issueType === 'admin' ? 'Issued by Admin' : 'Verified Completion'}
+                  </span>
+                  <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white line-clamp-2">
+                    {cert.course?.title || 'Course Certificate'}
+                  </h3>
+                  <p className="text-xs font-mono text-slate-500 dark:text-slate-400">ID: {cert.certificateCode}</p>
+                </div>
+
+                <button
+                  onClick={() => setSelectedCert(cert)}
+                  className="w-full py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5 transition-colors"
+                >
+                  <Download className="w-4 h-4" /> View &amp; Download Certificate
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* Recommended Courses & Study Plan */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
         <div className="lg:col-span-7 space-y-4">
@@ -320,6 +357,11 @@ const StudentDashboard = () => {
           )}
         </div>
       </div>
+      <CertificateModal
+        certificate={selectedCert}
+        studentName={user?.name}
+        onClose={() => setSelectedCert(null)}
+      />
     </div>
   );
 };

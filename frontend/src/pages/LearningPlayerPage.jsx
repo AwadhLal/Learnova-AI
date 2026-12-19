@@ -3,6 +3,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import API from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
+import CertificateModal from '../components/common/CertificateModal';
 import {
   Play,
   CheckCircle2,
@@ -15,7 +16,8 @@ import {
   Save,
   X,
   ExternalLink,
-  Loader2
+  Loader2,
+  Award
 } from 'lucide-react';
 
 const getVideoEmbedUrl = (url) => {
@@ -36,7 +38,7 @@ const getVideoEmbedUrl = (url) => {
 
 const LearningPlayerPage = () => {
   const { courseId } = useParams();
-  const { user } = useAuth();
+  const { user, updateUser } = useAuth();
   const { addToast } = useToast();
   const navigate = useNavigate();
 
@@ -45,6 +47,9 @@ const LearningPlayerPage = () => {
   const [activeLesson, setActiveLesson] = useState(null);
   const [completedLessons, setCompletedLessons] = useState([]);
   const [progressPercentage, setProgressPercentage] = useState(0);
+  const [certificate, setCertificate] = useState(null);
+  const [showCertModal, setShowCertModal] = useState(false);
+  const [allModulesUploaded, setAllModulesUploaded] = useState(false);
   const [notesByLesson, setNotesByLesson] = useState({});
   const [notes, setNotes] = useState('');
   const [loading, setLoading] = useState(true);
@@ -86,6 +91,8 @@ const LearningPlayerPage = () => {
         if (progRes.data.success) {
           setCompletedLessons(progRes.data.progress?.completedLessons || []);
           setProgressPercentage(progRes.data.progress?.percentage || 0);
+          setCertificate(progRes.data.certificate || null);
+          setAllModulesUploaded(Boolean(progRes.data.allModulesUploaded));
           const map = {};
           (progRes.data.notes || []).forEach((n) => {
             if (n.lesson) map[n.lesson] = n.content;
@@ -125,8 +132,17 @@ const LearningPlayerPage = () => {
         const updatedProgress = res.data.progress;
         setCompletedLessons(updatedProgress?.completedLessons || []);
         setProgressPercentage(updatedProgress?.percentage || 0);
+        if (typeof res.data.allModulesUploaded === 'boolean') {
+          setAllModulesUploaded(res.data.allModulesUploaded);
+        }
+        if (typeof res.data.streak === 'number' && user) {
+          updateUser({ ...user, streak: res.data.streak });
+        }
         if (res.data.certificate) {
-          addToast(`Course completed! Certificate issued: ${res.data.certificate.certificateCode}`, 'success', 6000);
+          setCertificate(res.data.certificate);
+          addToast(`Certificate unlocked: ${res.data.certificate.certificateCode}`, 'success', 6000);
+        } else if ((updatedProgress?.percentage || 0) >= 100 && !res.data.allModulesUploaded) {
+          addToast('All current lessons completed! Certificate unlocks once admin marks all course modules uploaded.', 'info', 6000);
         } else {
           addToast('Lesson marked as complete!', 'success');
         }
@@ -163,13 +179,19 @@ const LearningPlayerPage = () => {
     setAiLoading(true);
 
     try {
+      const recentHistory = aiMessages
+        .slice(1)
+        .filter((m) => typeof m.content === 'string' && !m.content.startsWith('Unable to reach'))
+        .slice(-8);
+
       const res = await API.post('/ai/tutor', {
         message: text,
         courseId: course._id,
         lessonId: activeLesson._id,
         courseTitle: course.title,
         lessonTitle: activeLesson.title,
-        mode: aiMode
+        mode: aiMode,
+        history: recentHistory
       });
 
       if (res.data.success) {
@@ -265,6 +287,16 @@ const LearningPlayerPage = () => {
               <div className="bg-blue-600 h-full transition-all rounded-full" style={{ width: `${progressPercentage}%` }} />
             </div>
           </div>
+
+          {certificate && (
+            <button
+              onClick={() => setShowCertModal(true)}
+              className="px-2.5 sm:px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] sm:text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap"
+            >
+              <Award className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Certificate</span>
+            </button>
+          )}
 
           <button
             onClick={handleMarkComplete}
@@ -391,6 +423,11 @@ const LearningPlayerPage = () => {
 
           {centerTab === 'lesson' ? (
             <div className="space-y-6">
+              {progressPercentage >= 100 && !certificate && !allModulesUploaded && (
+                <div className="p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-xs text-amber-800 dark:text-amber-200">
+                  You have completed all currently available lessons. Your certificate will unlock automatically once the instructor marks all course modules as uploaded.
+                </div>
+              )}
               {activeLesson?.type === 'video' ? (
                 <div className="space-y-3">
                   <div className="w-full aspect-video bg-slate-900 rounded-xl overflow-hidden border border-slate-200 dark:border-slate-800 shadow-sm relative">
@@ -638,6 +675,13 @@ const LearningPlayerPage = () => {
             )}
           </div>
         </div>
+      )}
+      {showCertModal && certificate && (
+        <CertificateModal
+          certificate={{ ...certificate, course }}
+          studentName={user?.name}
+          onClose={() => setShowCertModal(false)}
+        />
       )}
     </div>
   );

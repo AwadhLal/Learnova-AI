@@ -41,14 +41,25 @@ const AITutorPage = () => {
 
   const handleTutorSubmit = async (e) => {
     e.preventDefault();
-    if (!tutorMessage.trim() || tutorLoading) return;
-    const newMsgs = [...chatHistory, { role: 'user', content: tutorMessage }];
+    const currentMessage = tutorMessage.trim();
+    if (!currentMessage || tutorLoading) return;
+
+    const recentHistory = chatHistory
+      .slice(1)
+      .filter((m) => typeof m.content === 'string' && !m.content.startsWith('Error:'))
+      .slice(-8);
+
+    const newMsgs = [...chatHistory, { role: 'user', content: currentMessage }];
     setChatHistory(newMsgs);
     setTutorMessage('');
     setTutorLoading(true);
 
     try {
-      const res = await API.post('/ai/tutor', { message: tutorMessage, mode: tutorMode });
+      const res = await API.post('/ai/tutor', {
+        message: currentMessage,
+        mode: tutorMode,
+        history: recentHistory
+      });
       if (res.data.success) {
         setChatHistory([...newMsgs, { role: 'assistant', content: res.data.reply }]);
       }
@@ -196,6 +207,20 @@ const AITutorPage = () => {
                   {mode}
                 </button>
               ))}
+              {chatHistory.length > 1 && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setChatHistory([
+                      { role: 'assistant', content: 'Hello! I am your Learnova Study Tutor. Ask me any concept, debugging question, or problem-solving prompt.' }
+                    ])
+                  }
+                  className="px-2.5 py-1 rounded-md text-[11px] font-semibold border border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 transition-colors"
+                  title="Clear chat history"
+                >
+                  Clear
+                </button>
+              )}
             </div>
           </div>
 

@@ -79,7 +79,7 @@ const ProfilePage = () => {
             <p className="text-sm text-slate-500 dark:text-slate-400">{user?.email}</p>
             <div className="flex items-center justify-center sm:justify-start gap-4 pt-1 text-xs font-semibold">
               <span className="text-amber-600 dark:text-amber-400 flex items-center gap-1">
-                <Flame className="w-4 h-4" /> {user?.streak || 7} Day Streak
+                <Flame className="w-4 h-4" /> {user?.streak || 1} Day Streak
               </span>
               <span className="text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
                 <Award className="w-4 h-4" /> Verified Student

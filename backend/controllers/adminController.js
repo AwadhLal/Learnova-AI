@@ -4,6 +4,9 @@ import Enrollment from '../models/Enrollment.js';
 import Payment from '../models/Payment.js';
 import QuizAttempt from '../models/QuizAttempt.js';
 import Announcement from '../models/Announcement.js';
+import Certificate from '../models/Certificate.js';
+import Progress from '../models/Progress.js';
+import { issueCertificateRecord } from './learningController.js';
 
 // @desc Get Admin Dashboard Statistics & Chart Data (100% Real MongoDB Data)
 // @route GET /api/admin/dashboard
@@ -207,6 +210,87 @@ export const getAnnouncements = async (req, res, next) => {
   try {
     const announcements = await Announcement.find().sort({ createdAt: -1 });
     res.json({ success: true, announcements });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// @desc Get Student Enrollments & Certificates (Admin)
+// @route GET /api/admin/students/:id/certificates
+export const getStudentCertificatesAdmin = async (req, res, next) => {
+  try {
+    const studentId = req.params.id;
+    const [enrollments, progresses, certificates] = await Promise.all([
+      Enrollment.find({ user: studentId }).populate('course', 'title level allModulesUploaded').lean(),
+      Progress.find({ user: studentId }).lean(),
+      Certificate.find({ user: studentId }).lean(),
+    ]);
+
+    const progressMap = new Map(progresses.map((p) => [p.course.toString(), p.percentage || 0]));
+    const certMap = new Map(certificates.map((c) => [c.course.toString(), c]));
+
+    const items = enrollments
+      .filter((en) => en.course)
+      .map((en) => {
+        const cId = en.course._id.toString();
+        return {
+          course: en.course,
+          enrollmentStatus: en.status,
+          progressPercentage: progressMap.get(cId) || 0,
+          certificate: certMap.get(cId) || null,
+        };
+      });
+
+    res.json({ success: true, items });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// @desc Manually Issue Certificate to Student (Admin)
+// @route POST /api/admin/certificates/issue
+export const issueCertificateByAdmin = async (req, res, next) => {
+  try {
+    const { userId, courseId } = req.body;
+    if (!userId || !courseId) {
+      return res.status(400).json({ success: false, message: 'userId and courseId are required' });
+    }
+
+    const enrollment = await Enrollment.findOne({ user: userId, course: courseId });
+    if (!enrollment) {
+      return res.status(400).json({ success: false, message: 'Student is not enrolled in this course' });
+    }
+
+    enrollment.status = 'completed';
+    enrollment.completedAt = enrollment.completedAt || new Date();
+    await enrollment.save();
+
+    const certificate = await issueCertificateRecord({
+      userId,
+      courseId,
+      issueType: 'admin',
+      issuedBy: req.user._id,
+    });
+
+    res.status(201).json({
+      success: true,
+      certificate,
+      message: 'Certificate issued successfully!',
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// @desc Revoke Certificate (Admin)
+// @route DELETE /api/admin/certificates/:id
+export const revokeCertificateByAdmin = async (req, res, next) => {
+  try {
+    const deleted = await Certificate.findByIdAndDelete(req.params.id);
+    if (!deleted) {
+      return res.status(404).json({ success: false, message: 'Certificate not found' });
+    }
+    res.json({ success: true, message: 'Certificate revoked' });
   } catch (error) {
     next(error);
   }

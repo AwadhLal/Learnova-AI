@@ -59,6 +59,10 @@ const courseSchema = new mongoose.Schema({
     type: Boolean,
     default: true,
   },
+  allModulesUploaded: {
+    type: Boolean,
+    default: false,
+  },
   thumbnail: {
     type: String,
     default: 'https://images.unsplash.com/photo-1516321318423-f06f85e504b3?w=800&auto=format&fit=crop&q=80',

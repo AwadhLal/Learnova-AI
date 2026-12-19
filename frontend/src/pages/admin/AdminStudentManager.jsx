@@ -1,13 +1,18 @@
 import React, { useState, useEffect } from 'react';
 import API from '../../services/api';
 import { useToast } from '../../context/ToastContext';
-import { Search, Shield, Flame, Ban, CheckCircle2 } from 'lucide-react';
+import { Search, Shield, Flame, Ban, CheckCircle2, Award, X, Trash2 } from 'lucide-react';
 
 const AdminStudentManager = () => {
   const [students, setStudents] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const { addToast } = useToast();
+
+  // Certificate modal state
+  const [certStudent, setCertStudent] = useState(null);
+  const [certItems, setCertItems] = useState([]);
+  const [certLoading, setCertLoading] = useState(false);
 
   useEffect(() => {
     fetchStudents();
@@ -38,15 +43,61 @@ const AdminStudentManager = () => {
     }
   };
 
+  const openStudentCertificates = async (student) => {
+    setCertStudent(student);
+    setCertLoading(true);
+    try {
+      const res = await API.get(`/admin/students/${student._id}/certificates`);
+      if (res.data.success) {
+        setCertItems(res.data.items || []);
+      }
+    } catch (err) {
+      addToast('Failed to load student enrollments', 'error');
+    } finally {
+      setCertLoading(false);
+    }
+  };
+
+  const handleIssueCertificate = async (courseId) => {
+    if (!certStudent) return;
+    try {
+      const res = await API.post('/admin/certificates/issue', {
+        userId: certStudent._id,
+        courseId,
+      });
+      if (res.data.success) {
+        addToast(res.data.message, 'success');
+        openStudentCertificates(certStudent);
+      }
+    } catch (err) {
+      addToast(err.response?.data?.message || 'Failed to issue certificate', 'error');
+    }
+  };
+
+  const handleRevokeCertificate = async (certId) => {
+    if (!window.confirm('Revoke this certificate?')) return;
+    try {
+      const res = await API.delete(`/admin/certificates/${certId}`);
+      if (res.data.success) {
+        addToast('Certificate revoked', 'success');
+        openStudentCertificates(certStudent);
+      }
+    } catch (err) {
+      addToast('Failed to revoke certificate', 'error');
+    }
+  };
+
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-slate-200 dark:border-slate-800 pb-6">
         <div className="space-y-1">
           <span className="text-xs font-semibold text-amber-700 dark:text-amber-400 uppercase tracking-wider flex items-center gap-1.5">
-            <Shield className="w-3.5 h-3.5" /> User Access Management
+            <Shield className="w-3.5 h-3.5" /> User Access &amp; Certificates
           </span>
           <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 dark:text-white tracking-tight">Registered Students</h1>
-          <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">View student learning stats and manage account access.</p>
+          <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
+            Manage student account access and issue or revoke course certificates.
+          </p>
         </div>
 
         <div className="relative w-full sm:w-72">
@@ -86,23 +137,31 @@ const AdminStudentManager = () => {
                   {st.isVerified ? 'Active' : 'Suspended'}
                 </span>
               </div>
-              <div className="flex items-center justify-between text-xs pt-2 border-t border-slate-100 dark:border-slate-800">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs pt-2 border-t border-slate-100 dark:border-slate-800">
                 <div className="flex items-center gap-3 text-slate-600 dark:text-slate-300">
                   <span className="text-amber-600 dark:text-amber-400 font-semibold flex items-center gap-1">
                     <Flame className="w-3.5 h-3.5" /> {st.streak || 0}d
                   </span>
                   <span>{st.enrollmentsCount || 0} courses</span>
                 </div>
-                <button
-                  onClick={() => handleToggleStatus(st._id)}
-                  className={`px-3 py-1.5 rounded-lg font-semibold text-xs transition-colors inline-flex items-center gap-1 ${
-                    st.isVerified
-                      ? 'bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800'
-                      : 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800'
-                  }`}
-                >
-                  {st.isVerified ? <><Ban className="w-3.5 h-3.5" /> Deactivate</> : <><CheckCircle2 className="w-3.5 h-3.5" /> Activate</>}
-                </button>
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={() => openStudentCertificates(st)}
+                    className="px-2.5 py-1.5 rounded-lg font-semibold text-xs bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 inline-flex items-center gap-1"
+                  >
+                    <Award className="w-3.5 h-3.5" /> Certificates
+                  </button>
+                  <button
+                    onClick={() => handleToggleStatus(st._id)}
+                    className={`px-2.5 py-1.5 rounded-lg font-semibold text-xs transition-colors inline-flex items-center gap-1 ${
+                      st.isVerified
+                        ? 'bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800'
+                        : 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800'
+                    }`}
+                  >
+                    {st.isVerified ? <><Ban className="w-3.5 h-3.5" /> Deactivate</> : <><CheckCircle2 className="w-3.5 h-3.5" /> Activate</>}
+                  </button>
+                </div>
               </div>
             </div>
           ))
@@ -120,7 +179,7 @@ const AdminStudentManager = () => {
                 <th className="p-4">Streak</th>
                 <th className="p-4">Enrollments</th>
                 <th className="p-4">Status</th>
-                <th className="p-4 text-right">Action</th>
+                <th className="p-4 text-right">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
@@ -162,7 +221,13 @@ const AdminStudentManager = () => {
                         {st.isVerified ? 'Active' : 'Suspended'}
                       </span>
                     </td>
-                    <td className="p-4 text-right">
+                    <td className="p-4 text-right space-x-2 whitespace-nowrap">
+                      <button
+                        onClick={() => openStudentCertificates(st)}
+                        className="px-3 py-1.5 rounded-lg font-semibold text-xs bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 hover:bg-blue-600 hover:text-white border border-blue-200 dark:border-blue-800 transition-colors inline-flex items-center gap-1.5"
+                      >
+                        <Award className="w-3.5 h-3.5" /> Certificates
+                      </button>
                       <button
                         onClick={() => handleToggleStatus(st._id)}
                         className={`px-3 py-1.5 rounded-lg font-semibold text-xs transition-colors inline-flex items-center gap-1.5 ${
@@ -181,6 +246,70 @@ const AdminStudentManager = () => {
           </table>
         </div>
       </div>
+
+      {/* ADMIN CERTIFICATE MANAGER MODAL */}
+      {certStudent && (
+        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="surface-card w-full max-w-2xl rounded-2xl p-5 sm:p-6 shadow-xl space-y-5 max-h-[90dvh] overflow-y-auto">
+            <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3">
+              <div>
+                <h3 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                  <Award className="w-5 h-5 text-blue-600 dark:text-blue-400" />
+                  Certificates — {certStudent.name}
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400">{certStudent.email}</p>
+              </div>
+              <button onClick={() => setCertStudent(null)} className="text-slate-400 hover:text-slate-700 dark:hover:text-white">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {certLoading ? (
+              <div className="py-8 text-center text-sm text-slate-500">Loading student courses...</div>
+            ) : certItems.length === 0 ? (
+              <div className="py-8 text-center text-sm text-slate-500">
+                This student is not enrolled in any courses yet.
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {certItems.map((item) => (
+                  <div key={item.course._id} className="p-4 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="space-y-1 min-w-0">
+                      <h4 className="text-sm font-bold text-slate-900 dark:text-white truncate">{item.course.title}</h4>
+                      <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+                        <span>Progress: <strong className="text-slate-800 dark:text-slate-200">{item.progressPercentage}%</strong></span>
+                        <span>•</span>
+                        <span>{item.course.allModulesUploaded ? 'All Modules Uploaded' : 'Modules Uploading'}</span>
+                      </div>
+                      {item.certificate && (
+                        <p className="text-xs font-mono text-emerald-700 dark:text-emerald-400">
+                          Issued ({item.certificate.issueType}): {item.certificate.certificateCode}
+                        </p>
+                      )}
+                    </div>
+
+                    {item.certificate ? (
+                      <button
+                        onClick={() => handleRevokeCertificate(item.certificate._id)}
+                        className="px-3 py-1.5 rounded-lg bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 hover:bg-rose-600 hover:text-white border border-rose-200 dark:border-rose-800 text-xs font-semibold flex items-center justify-center gap-1.5 shrink-0 transition-colors"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" /> Revoke
+                      </button>
+                    ) : (
+                      <button
+                        onClick={() => handleIssueCertificate(item.course._id)}
+                        className="px-3.5 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold flex items-center justify-center gap-1.5 shrink-0 transition-colors"
+                      >
+                        <Award className="w-3.5 h-3.5" /> Issue Certificate
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 };

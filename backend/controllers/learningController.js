@@ -5,7 +5,31 @@ import Bookmark from '../models/Bookmark.js';
 import Certificate from '../models/Certificate.js';
 import Achievement from '../models/Achievement.js';
 import Enrollment from '../models/Enrollment.js';
+import Course from '../models/Course.js';
+import { updateUserStreak } from '../utils/streakHelper.js';
 import crypto from 'crypto';
+
+export const issueCertificateRecord = async ({ userId, courseId, issueType = 'auto', issuedBy = null }) => {
+  let certificate = await Certificate.findOne({ user: userId, course: courseId });
+  if (!certificate) {
+    const certCode = 'LN-' + crypto.randomBytes(4).toString('hex').toUpperCase();
+    certificate = await Certificate.create({
+      user: userId,
+      course: courseId,
+      certificateCode: certCode,
+      issueType,
+      issuedBy,
+    });
+
+    await Achievement.create({
+      user: userId,
+      title: 'Course Master',
+      description: 'Earned a course completion certificate on Learnova!',
+      icon: 'Award',
+    });
+  }
+  return certificate;
+};
 
 // @desc Get Course Progress for Student Player
 // @route GET /api/learning/progress/:courseId
@@ -14,7 +38,13 @@ export const getCourseProgress = async (req, res, next) => {
     const { courseId } = req.params;
     const userId = req.user._id;
 
-    let progress = await Progress.findOne({ user: userId, course: courseId });
+    let [progress, totalLessons, course, certificate] = await Promise.all([
+      Progress.findOne({ user: userId, course: courseId }),
+      Lesson.countDocuments({ course: courseId }),
+      Course.findById(courseId).select('allModulesUploaded title').lean(),
+      Certificate.findOne({ user: userId, course: courseId }).lean(),
+    ]);
+
     if (!progress) {
       progress = await Progress.create({
         user: userId,
@@ -22,16 +52,28 @@ export const getCourseProgress = async (req, res, next) => {
         completedLessons: [],
         percentage: 0,
       });
+    } else {
+      const recalculated = totalLessons > 0
+        ? Math.min(100, Math.round((progress.completedLessons.length / totalLessons) * 100))
+        : 0;
+      if (progress.percentage !== recalculated) {
+        progress.percentage = recalculated;
+        await progress.save();
+      }
     }
 
-    const notes = await Note.find({ user: userId, course: courseId }).sort({ createdAt: -1 });
-    const bookmarks = await Bookmark.find({ user: userId, course: courseId });
+    const [notes, bookmarks] = await Promise.all([
+      Note.find({ user: userId, course: courseId }).sort({ createdAt: -1 }),
+      Bookmark.find({ user: userId, course: courseId }),
+    ]);
 
     res.json({
       success: true,
       progress,
       notes,
       bookmarks,
+      certificate,
+      allModulesUploaded: Boolean(course?.allModulesUploaded),
     });
   } catch (error) {
     next(error);
@@ -45,56 +87,87 @@ export const markLessonComplete = async (req, res, next) => {
     const { courseId, lessonId } = req.body;
     const userId = req.user._id;
 
-    let progress = await Progress.findOne({ user: userId, course: courseId });
+    let [progress, course, totalLessons] = await Promise.all([
+      Progress.findOne({ user: userId, course: courseId }),
+      Course.findById(courseId).select('allModulesUploaded').lean(),
+      Lesson.countDocuments({ course: courseId }),
+    ]);
+
     if (!progress) {
       progress = new Progress({ user: userId, course: courseId, completedLessons: [] });
     }
 
-    if (!progress.completedLessons.includes(lessonId)) {
+    if (!progress.completedLessons.some((id) => id.toString() === lessonId.toString())) {
       progress.completedLessons.push(lessonId);
     }
     progress.lastAccessedLesson = lessonId;
 
-    // Calculate percentage
-    const totalLessons = await Lesson.countDocuments({ course: courseId });
-    if (totalLessons > 0) {
-      progress.percentage = Math.round((progress.completedLessons.length / totalLessons) * 100);
-    } else {
-      progress.percentage = 100;
-    }
+    progress.percentage = totalLessons > 0
+      ? Math.min(100, Math.round((progress.completedLessons.length / totalLessons) * 100))
+      : 0;
 
     await progress.save();
 
-    // Check if course completed 100% -> mark enrollment completed & generate certificate if not existing
-    let certificate = null;
-    if (progress.percentage >= 100) {
+    // Only issue certificate automatically when admin marked all modules uploaded AND student reached 100%
+    let certificate = await Certificate.findOne({ user: userId, course: courseId });
+    if (progress.percentage >= 100 && course?.allModulesUploaded) {
       await Enrollment.findOneAndUpdate(
         { user: userId, course: courseId },
         { status: 'completed', completedAt: new Date() }
       );
-
-      certificate = await Certificate.findOne({ user: userId, course: courseId });
       if (!certificate) {
-        const certCode = 'LN-' + crypto.randomBytes(4).toString('hex').toUpperCase();
-        certificate = await Certificate.create({
-          user: userId,
-          course: courseId,
-          certificateCode: certCode,
-        });
-
-        // Grant Achievement
-        await Achievement.create({
-          user: userId,
-          title: 'Course Master',
-          description: 'Completed 100% of a course on Learnova!',
-          icon: 'Award',
-        });
+        certificate = await issueCertificateRecord({ userId, courseId, issueType: 'auto' });
       }
     }
+
+    const updatedStreak = await updateUserStreak(req.user);
 
     res.json({
       success: true,
       progress,
+      certificate,
+      allModulesUploaded: Boolean(course?.allModulesUploaded),
+      streak: updatedStreak,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// @desc Get Student's Earned Certificates
+// @route GET /api/learning/certificates/my
+export const getMyCertificates = async (req, res, next) => {
+  try {
+    const certificates = await Certificate.find({ user: req.user._id })
+      .populate('course', 'title slug level thumbnail')
+      .populate('user', 'name email')
+      .sort({ issuedAt: -1 })
+      .lean();
+
+    res.json({
+      success: true,
+      certificates,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// @desc Verify Certificate by Code (Public)
+// @route GET /api/learning/certificates/verify/:code
+export const verifyCertificate = async (req, res, next) => {
+  try {
+    const certificate = await Certificate.findOne({ certificateCode: req.params.code.trim().toUpperCase() })
+      .populate('course', 'title level')
+      .populate('user', 'name')
+      .lean();
+
+    if (!certificate) {
+      return res.status(404).json({ success: false, message: 'Certificate not found' });
+    }
+
+    res.json({
+      success: true,
       certificate,
     });
   } catch (error) {

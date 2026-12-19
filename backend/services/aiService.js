@@ -36,7 +36,18 @@ export const getActiveModelName = () => {
   return process.env.GEMINI_MODEL?.trim() || PRIMARY_MODEL;
 };
 
-const generateOpenAICompatible = async ({ baseUrl, apiKey, model, prompt, providerLabel, extraHeaders = {} }) => {
+const generateOpenAICompatible = async ({ baseUrl, apiKey, model, prompt, messages, maxTokens, providerLabel, extraHeaders = {} }) => {
+  const payloadMessages = Array.isArray(messages) && messages.length > 0
+    ? messages
+    : [{ role: 'user', content: prompt }];
+
+  const body = {
+    model,
+    messages: payloadMessages,
+    temperature: 0.6,
+  };
+  if (maxTokens) body.max_tokens = maxTokens;
+
   const res = await fetch(`${baseUrl}/chat/completions`, {
     method: 'POST',
     headers: {
@@ -44,11 +55,7 @@ const generateOpenAICompatible = async ({ baseUrl, apiKey, model, prompt, provid
       Authorization: `Bearer ${apiKey}`,
       ...extraHeaders,
     },
-    body: JSON.stringify({
-      model,
-      messages: [{ role: 'user', content: prompt }],
-      temperature: 0.7,
-    }),
+    body: JSON.stringify(body),
   });
 
   const data = await res.json().catch(() => ({}));
@@ -71,7 +78,10 @@ const generateOpenAICompatible = async ({ baseUrl, apiKey, model, prompt, provid
  * Uses Groq (GROQ_API_KEY) or OpenRouter (OPENROUTER_API_KEY) if configured,
  * otherwise uses Gemini (GEMINI_API_KEY).
  */
-const generateContentStrict = async (prompt) => {
+const generateContentStrict = async (input) => {
+  const opts = typeof input === 'string' ? { prompt: input } : input;
+  const { prompt, systemPrompt, messages, maxTokens } = opts;
+
   const groqKey = getGroqKey();
   if (groqKey) {
     const model = process.env.GROQ_MODEL?.trim() || DEFAULT_GROQ_MODEL;
@@ -80,6 +90,8 @@ const generateContentStrict = async (prompt) => {
       apiKey: groqKey,
       model,
       prompt,
+      messages,
+      maxTokens,
       providerLabel: 'Groq AI',
     });
   }
@@ -92,6 +104,8 @@ const generateContentStrict = async (prompt) => {
       apiKey: openRouterKey,
       model,
       prompt,
+      messages,
+      maxTokens,
       providerLabel: 'OpenRouter AI',
       extraHeaders: { 'HTTP-Referer': process.env.CLIENT_URL || 'http://localhost:5173', 'X-Title': 'Learnova' },
     });
@@ -108,15 +122,32 @@ const generateContentStrict = async (prompt) => {
   const preferredModel = process.env.GEMINI_MODEL?.trim() || PRIMARY_MODEL;
   const candidateModels = [preferredModel, ...GEMINI_FALLBACK_MODELS.filter((m) => m !== preferredModel)];
 
+  const geminiContents = Array.isArray(messages) && messages.length > 0
+    ? messages
+        .filter((m) => m.role !== 'system' && m.content)
+        .map((m) => ({
+          role: m.role === 'assistant' ? 'model' : 'user',
+          parts: [{ text: m.content }],
+        }))
+    : prompt;
+
+  const geminiConfig = {
+    thinkingConfig: { thinkingLevel: 'minimal' },
+  };
+  if (systemPrompt) {
+    geminiConfig.systemInstruction = systemPrompt;
+  }
+  if (maxTokens) {
+    geminiConfig.maxOutputTokens = maxTokens;
+  }
+
   let lastErr;
   for (const modelName of candidateModels) {
     try {
       const response = await genAI.models.generateContent({
         model: modelName,
-        contents: prompt,
-        config: {
-          thinkingConfig: { thinkingLevel: 'minimal' },
-        },
+        contents: geminiContents,
+        config: geminiConfig,
       });
       return { result: response, modelName, provider: 'Gemini AI' };
     } catch (err) {
@@ -192,8 +223,14 @@ export const testGeminiConnection = async () => {
  * 1. AI Tutor Handler (Direct, Hint, Hinglish, Summary modes)
  */
 export const askAITutor = async ({ message, context = {}, mode = 'direct', history = [] }) => {
-  let systemPrompt = `You are Learnova AI, an expert, patient, and encouraging AI Tutor.
-Your goal is to guide students to deep understanding.
+  let systemPrompt = `You are Learnova Study Tutor, a fast, helpful, and clear academic assistant.
+Use the conversation history to understand follow-up requests (such as "explain this in Hindi", "give an example", or "simplify that").
+Keep replies concise, well-structured, and fast to read.
+
+Platform & Creator Info (use when asked who built/developed this website or what Learnova is):
+- Website/Platform: Learnova — an online learning platform offering structured courses, interactive quizzes, AI Study Tools (Study Tutor, Quiz Generator, Study Planner, Note Summarizer), learning streak tracking, and verifiable course completion certificates.
+- Developer/Creator: Awadh Patel, a B.Tech CSE (Computer Science & Engineering) student who designed and developed this full-stack platform.
+
 Current Context:
 - Course: ${context.courseTitle || 'General'}
 - Module: ${context.moduleTitle || 'General'}
@@ -211,10 +248,25 @@ Instruction Mode: ${mode}
     systemPrompt += `\nMode rule: Keep the response ultra-concise, structured into bullet points and key takeaways.`;
   }
 
-  const prompt = `${systemPrompt}\n\nUser Question: ${message}`;
-  
+  const recentHistory = Array.isArray(history)
+    ? history
+        .filter((m) => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string' && m.content.trim())
+        .slice(-8)
+        .map((m) => ({ role: m.role, content: m.content.trim().slice(0, 1500) }))
+    : [];
+
+  const chatMessages = [
+    { role: 'system', content: systemPrompt },
+    ...recentHistory,
+    { role: 'user', content: message.trim() },
+  ];
+
   try {
-    const { result } = await generateContentStrict(prompt);
+    const { result } = await generateContentStrict({
+      systemPrompt,
+      messages: chatMessages,
+      maxTokens: 700,
+    });
     return result.text;
   } catch (err) {
     console.error('Ask AI Tutor Error:', err.message);

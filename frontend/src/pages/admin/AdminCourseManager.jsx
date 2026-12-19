@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import API from '../../services/api';
 import { useToast } from '../../context/ToastContext';
-import { Plus, Edit3, Trash2, Layers, X, Shield, Tag } from 'lucide-react';
+import { Plus, Edit3, Trash2, Layers, X, Shield, Tag, CheckCircle2, Clock } from 'lucide-react';
 
 const AdminCourseManager = () => {
   const [courses, setCourses] = useState([]);
@@ -150,6 +150,27 @@ const AdminCourseManager = () => {
     }
   };
 
+  const handleToggleModulesUploaded = async (course) => {
+    try {
+      const nextState = !course.allModulesUploaded;
+      const res = await API.put(`/courses/${course._id}/modules-complete`, {
+        allModulesUploaded: nextState,
+      });
+      if (res.data.success) {
+        addToast(res.data.message || 'Module upload status updated', 'success');
+        setCourses((prev) =>
+          prev.map((item) =>
+            item._id === course._id
+              ? { ...item, allModulesUploaded: res.data.course.allModulesUploaded }
+              : item
+          )
+        );
+      }
+    } catch (err) {
+      addToast(err.response?.data?.message || 'Failed to update module upload status', 'error');
+    }
+  };
+
   const handleOpenCategoryModal = () => {
     setEditingCategory(null);
     setCatName('');
@@ -283,6 +304,26 @@ const AdminCourseManager = () => {
                   <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                     {c.category?.name || 'General'} • {c.level}
                   </p>
+                  <button
+                    type="button"
+                    onClick={() => handleToggleModulesUploaded(c)}
+                    className={`mt-1.5 inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold border transition-colors ${
+                      c.allModulesUploaded
+                        ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
+                        : 'bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800'
+                    }`}
+                    title="Click to toggle All Modules Uploaded status"
+                  >
+                    {c.allModulesUploaded ? (
+                      <>
+                        <CheckCircle2 className="w-3 h-3" /> All Modules Uploaded
+                      </>
+                    ) : (
+                      <>
+                        <Clock className="w-3 h-3" /> Uploading Modules
+                      </>
+                    )}
+                  </button>
                 </div>
               </div>
               <div className="flex items-center justify-between text-xs pt-2 border-t border-slate-100 dark:border-slate-800">
@@ -328,6 +369,7 @@ const AdminCourseManager = () => {
                 <th className="p-4">Course</th>
                 <th className="p-4">Category</th>
                 <th className="p-4">Level</th>
+                <th className="p-4">Modules Status</th>
                 <th className="p-4">Price</th>
                 <th className="p-4">Students</th>
                 <th className="p-4 text-right">Actions</th>
@@ -336,13 +378,13 @@ const AdminCourseManager = () => {
             <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
               {loading ? (
                 <tr>
-                  <td colSpan="6" className="p-8 text-center text-slate-500 dark:text-slate-400">
+                  <td colSpan="7" className="p-8 text-center text-slate-500 dark:text-slate-400">
                     Loading courses...
                   </td>
                 </tr>
               ) : courses.length === 0 ? (
                 <tr>
-                  <td colSpan="6" className="p-8 text-center text-slate-500 dark:text-slate-400">
+                  <td colSpan="7" className="p-8 text-center text-slate-500 dark:text-slate-400">
                     No courses created yet. Click <strong className="text-blue-600">"New Course"</strong> to publish your first course.
                   </td>
                 </tr>
@@ -361,6 +403,28 @@ const AdminCourseManager = () => {
                       <span className="px-2.5 py-0.5 rounded-md bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 font-semibold border border-blue-200 dark:border-blue-800 text-[11px]">
                         {c.level}
                       </span>
+                    </td>
+                    <td className="p-4">
+                      <button
+                        type="button"
+                        onClick={() => handleToggleModulesUploaded(c)}
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-semibold border transition-colors ${
+                          c.allModulesUploaded
+                            ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800 hover:bg-emerald-100 dark:hover:bg-emerald-900/60'
+                            : 'bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800 hover:bg-amber-100 dark:hover:bg-amber-900/60'
+                        }`}
+                        title="Click to toggle All Modules Uploaded status"
+                      >
+                        {c.allModulesUploaded ? (
+                          <>
+                            <CheckCircle2 className="w-3.5 h-3.5" /> All Uploaded
+                          </>
+                        ) : (
+                          <>
+                            <Clock className="w-3.5 h-3.5" /> Uploading
+                          </>
+                        )}
+                      </button>
                     </td>
                     <td className="p-4 font-bold text-slate-900 dark:text-white">₹{c.price}</td>
                     <td className="p-4 text-slate-600 dark:text-slate-300">{c.enrolledStudentsCount || 0} enrolled</td>

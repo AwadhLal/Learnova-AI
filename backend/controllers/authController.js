@@ -2,6 +2,7 @@ import User from '../models/User.js';
 import { generateToken } from '../utils/jwt.js';
 import { sendEmail, getWelcomeEmailTemplate, getVerificationEmailTemplate, getPasswordResetEmailTemplate, getPasswordResetConfirmationTemplate } from '../services/emailService.js';
 import { uploadToCloudinary } from '../services/cloudinaryService.js';
+import { updateUserStreak } from '../utils/streakHelper.js';
 import crypto from 'crypto';
 
 // @desc Register user
@@ -181,15 +182,8 @@ export const login = async (req, res, next) => {
       return res.status(403).json({ success: false, isUnverified: true, message: 'Please verify your email before logging in.' });
     }
 
-    // Update streak / last login date
-    const now = new Date();
-    const lastLogin = new Date(user.lastLoginDate);
-    const diffHours = Math.abs(now - lastLogin) / 36e5;
-    if (diffHours >= 24 && diffHours <= 48) {
-      user.streak += 1;
-    }
-    user.lastLoginDate = now;
-    await user.save();
+    // Update calendar-day streak / last login date
+    await updateUserStreak(user, { touchDate: true });
 
     const token = generateToken(user._id);
 
@@ -252,6 +246,9 @@ export const adminLogin = async (req, res, next) => {
 export const getMe = async (req, res, next) => {
   try {
     const user = await User.findById(req.user._id);
+    if (user) {
+      await updateUserStreak(user);
+    }
     res.json({
       success: true,
       user,

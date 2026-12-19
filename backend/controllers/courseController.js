@@ -3,7 +3,11 @@ import Module from '../models/Module.js';
 import Lesson from '../models/Lesson.js';
 import Category from '../models/Category.js';
 import Review from '../models/Review.js';
+import Progress from '../models/Progress.js';
+import Enrollment from '../models/Enrollment.js';
+import Certificate from '../models/Certificate.js';
 import { uploadToCloudinary } from '../services/cloudinaryService.js';
+import { issueCertificateRecord } from './learningController.js';
 
 // @desc Get all courses with search, filters & pagination
 // @route GET /api/courses
@@ -369,6 +373,62 @@ export const reorderLessons = async (req, res, next) => {
       await Promise.all(lessons.map(less => Lesson.findByIdAndUpdate(less.id, { order: less.order })));
     }
     res.json({ success: true, message: 'Lessons reordered' });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// @desc Toggle All Modules Uploaded & Issue Eligible Certificates (Admin)
+// @route PUT /api/courses/:id/modules-complete
+export const toggleAllModulesUploaded = async (req, res, next) => {
+  try {
+    const course = await Course.findById(req.params.id);
+    if (!course) {
+      return res.status(404).json({ success: false, message: 'Course not found' });
+    }
+
+    const nextValue = typeof req.body.allModulesUploaded === 'boolean'
+      ? req.body.allModulesUploaded
+      : !course.allModulesUploaded;
+
+    course.allModulesUploaded = nextValue;
+    await course.save();
+
+    let newlyIssuedCount = 0;
+
+    if (nextValue) {
+      const totalLessons = await Lesson.countDocuments({ course: course._id });
+      if (totalLessons > 0) {
+        const progresses = await Progress.find({ course: course._id });
+        for (const prog of progresses) {
+          const pct = Math.min(100, Math.round((prog.completedLessons.length / totalLessons) * 100));
+          if (prog.percentage !== pct) {
+            prog.percentage = pct;
+            await prog.save();
+          }
+          if (pct >= 100) {
+            await Enrollment.findOneAndUpdate(
+              { user: prog.user, course: course._id },
+              { status: 'completed', completedAt: new Date() }
+            );
+            const existingCert = await Certificate.findOne({ user: prog.user, course: course._id }).lean();
+            if (!existingCert) {
+              await issueCertificateRecord({ userId: prog.user, courseId: course._id, issueType: 'auto' });
+              newlyIssuedCount += 1;
+            }
+          }
+        }
+      }
+    }
+
+    res.json({
+      success: true,
+      course,
+      newlyIssuedCount,
+      message: nextValue
+        ? `Course marked complete (${newlyIssuedCount} certificate(s) issued to 100% completed students).`
+        : 'Course marked as modules still in progress.',
+    });
   } catch (error) {
     next(error);
   }

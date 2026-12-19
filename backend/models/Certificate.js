@@ -16,10 +16,22 @@ const certificateSchema = new mongoose.Schema({
     required: true,
     unique: true,
   },
+  issueType: {
+    type: String,
+    enum: ['auto', 'admin'],
+    default: 'auto',
+  },
+  issuedBy: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'User',
+    default: null,
+  },
   issuedAt: {
     type: Date,
     default: Date.now,
   },
 }, { timestamps: true });
+
+certificateSchema.index({ user: 1, course: 1 }, { unique: true });
 
 export default mongoose.model('Certificate', certificateSchema);

@@ -10,17 +10,19 @@ import Course from '../models/Course.js';
 // @route POST /api/ai/tutor
 export const askTutorController = async (req, res, next) => {
   try {
-    const { message, courseId, lessonId, courseTitle, lessonTitle, topic, mode = 'direct' } = req.body;
+    const { message, courseId, lessonId, courseTitle, lessonTitle, topic, mode = 'direct', history } = req.body;
     if (!message || !message.trim()) {
       return res.status(400).json({ success: false, message: 'Message is required' });
     }
+
+    const clientHistory = Array.isArray(history) ? history.slice(-8) : null;
 
     if (!req.user) {
       const aiResponse = await askAITutor({
         message,
         context: { courseTitle, lessonTitle, topic },
         mode,
-        history: [],
+        history: clientHistory || [],
       });
       return res.json({
         success: true,
@@ -32,7 +34,7 @@ export const askTutorController = async (req, res, next) => {
 
     let conversation = await AIConversation.findOne({ user: userId, course: courseId || null, topic: topic || 'General Study Support' });
     if (!conversation) {
-      conversation = await AIConversation.create({
+      conversation = new AIConversation({
         user: userId,
         course: courseId || null,
         lesson: lessonId || null,
@@ -41,23 +43,28 @@ export const askTutorController = async (req, res, next) => {
       });
     }
 
-    conversation.messages.push({ role: 'user', content: message, mode });
+    const historyForAI = clientHistory !== null
+      ? clientHistory
+      : conversation.messages.slice(-8);
 
     const aiResponse = await askAITutor({
       message,
       context: { courseTitle, lessonTitle, topic },
       mode,
-      history: conversation.messages,
+      history: historyForAI,
     });
 
+    conversation.messages.push({ role: 'user', content: message, mode });
     conversation.messages.push({ role: 'assistant', content: aiResponse, mode });
+    if (conversation.messages.length > 40) {
+      conversation.messages = conversation.messages.slice(-40);
+    }
     await conversation.save();
 
     res.json({
       success: true,
       reply: aiResponse,
       conversationId: conversation._id,
-      messages: conversation.messages,
     });
   } catch (error) {
     next(error);

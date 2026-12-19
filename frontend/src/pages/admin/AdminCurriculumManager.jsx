@@ -4,7 +4,7 @@ import API from '../../services/api';
 import { useToast } from '../../context/ToastContext';
 import {
   ArrowLeft, Plus, Edit3, Trash2, FileText,
-  Video, File, ChevronDown, ChevronRight, Shield, Layers
+  Video, File, ChevronDown, ChevronRight, Shield, Layers, CheckCircle2
 } from 'lucide-react';
 
 const AdminCurriculumManager = () => {
@@ -30,6 +30,25 @@ const AdminCurriculumManager = () => {
   const [submitting, setSubmitting] = useState(false);
 
   const [expandedModules, setExpandedModules] = useState({});
+  const [togglingComplete, setTogglingComplete] = useState(false);
+
+  const handleToggleModulesComplete = async () => {
+    if (!course || togglingComplete) return;
+    setTogglingComplete(true);
+    try {
+      const res = await API.put(`/courses/${courseId}/modules-complete`, {
+        allModulesUploaded: !course.allModulesUploaded,
+      });
+      if (res.data.success) {
+        setCourse(res.data.course);
+        addToast(res.data.message, 'success');
+      }
+    } catch (err) {
+      addToast(err.response?.data?.message || 'Failed to update curriculum status', 'error');
+    } finally {
+      setTogglingComplete(false);
+    }
+  };
 
   useEffect(() => {
     fetchCourseData();
@@ -247,6 +266,42 @@ const AdminCurriculumManager = () => {
           className="w-full sm:w-auto px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 transition-colors shrink-0"
         >
           <Plus className="w-4 h-4" /> Add Module
+        </button>
+      </div>
+
+      {/* Curriculum Upload & Certificate Eligibility Banner */}
+      <div className={`surface-card p-4 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-l-4 ${
+        course.allModulesUploaded ? 'border-l-emerald-600' : 'border-l-amber-500'
+      }`}>
+        <div className="space-y-0.5">
+          <div className="flex items-center gap-2">
+            <CheckCircle2 className={`w-4 h-4 ${course.allModulesUploaded ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-500'}`} />
+            <span className="text-sm font-bold text-slate-900 dark:text-white">
+              {course.allModulesUploaded ? 'All Modules Uploaded (Certificates Active)' : 'Modules Upload In Progress'}
+            </span>
+          </div>
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            {course.allModulesUploaded
+              ? 'Students who finish 100% of lessons automatically unlock their certificate.'
+              : 'Certificates will not auto-issue until you mark all modules as uploaded.'}
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={handleToggleModulesComplete}
+          disabled={togglingComplete}
+          className={`px-4 py-2 rounded-lg text-xs font-semibold transition-colors shrink-0 disabled:opacity-50 ${
+            course.allModulesUploaded
+              ? 'bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200'
+              : 'bg-emerald-600 hover:bg-emerald-700 text-white'
+          }`}
+        >
+          {togglingComplete
+            ? 'Updating...'
+            : course.allModulesUploaded
+            ? 'Reopen Uploads'
+            : 'Mark All Modules Uploaded'}
         </button>
       </div>
 
