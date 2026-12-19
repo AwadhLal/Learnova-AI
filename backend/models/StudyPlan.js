@@ -10,6 +10,9 @@ const studyPlanSchema = new mongoose.Schema({
     type: String,
     required: true,
   },
+  durationLabel: {
+    type: String,
+  },
   examDate: {
     type: Date,
   },
@@ -24,12 +27,14 @@ const studyPlanSchema = new mongoose.Schema({
   },
   schedule: [{
     day: Number,
+    label: String,
     date: String,
     title: String,
+    focus: String,
     tasks: [{
       time: String,
       task: String,
-      type: { type: String, enum: ['theory', 'practice', 'revision', 'mock'] },
+      type: { type: String, enum: ['theory', 'practice', 'revision', 'mock', 'project'], default: 'theory' },
       completed: { type: Boolean, default: false },
     }],
   }],

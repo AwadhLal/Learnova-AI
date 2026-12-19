@@ -312,16 +312,81 @@ Return ONLY valid JSON array with this exact structure:
 /**
  * 3. AI Study Planner Generator
  */
-export const generateAIStudyPlan = async ({ goal, examDate, availableHoursPerDay = 2, skillLevel = 'Beginner' }) => {
-  const prompt = `Generate a structured 3-day study schedule JSON for goal "${goal}", skill level ${skillLevel}, available hours/day: ${availableHoursPerDay}.
-Return ONLY valid JSON array of objects: [{ "day": 1, "title": "...", "tasks": [{ "time": "30 mins", "task": "...", "type": "theory", "completed": false }] }]`;
+export const generateAIStudyPlan = async ({ goal, durationValue, durationUnit = 'days', totalDays }) => {
+  const unit = durationUnit === 'months' ? 'months' : 'days';
+  const rawVal = Number(durationValue || totalDays) || 7;
+  const clampedVal = unit === 'months'
+    ? Math.min(12, Math.max(1, rawVal))
+    : Math.min(30, Math.max(1, rawVal));
+
+  const effectiveDays = unit === 'months' ? clampedVal * 30 : clampedVal;
+  const durationLabel = `${clampedVal} ${unit === 'months' ? (clampedVal === 1 ? 'Month' : 'Months') : (clampedVal === 1 ? 'Day' : 'Days')}`;
+
+  let granularityInstruction;
+  let itemCount;
+  let labelPrefix;
+
+  if (effectiveDays <= 14) {
+    itemCount = effectiveDays;
+    labelPrefix = 'DAY';
+    granularityInstruction = `Create exactly ${itemCount} sequential daily blocks ("DAY 1" to "DAY ${itemCount}").`;
+  } else if (effectiveDays <= 45) {
+    itemCount = Math.max(2, Math.ceil(effectiveDays / 7));
+    labelPrefix = 'WEEK';
+    granularityInstruction = `The total duration is ${durationLabel} (${effectiveDays} days). Break it into ${itemCount} sequential weekly blocks ("WEEK 1" to "WEEK ${itemCount}"), and in each task's "time" field include daily study hours & minutes (e.g. "1 hr 30 mins/day").`;
+  } else {
+    itemCount = unit === 'months' ? clampedVal : Math.max(2, Math.round(effectiveDays / 30));
+    labelPrefix = 'MONTH';
+    granularityInstruction = `The total duration is ${durationLabel}. Break it into ${itemCount} sequential monthly milestones ("MONTH 1" to "MONTH ${itemCount}"), and in each task's "time" field specify the weekly/daily study hours & minutes (e.g. "Week 1-2 • 1 hr 30 mins/day", "Week 3-4 • 2 hrs/day").`;
+  }
+
+  const prompt = `Generate a structured study roadmap JSON for the goal "${goal}" with total duration: ${durationLabel}.
+
+Rules:
+- ${granularityInstruction}
+- Automatically decide realistic, effective study hours and minutes for each task based on the goal and ${durationLabel} timeline.
+- Each block should have 3 to 4 concrete, actionable tasks.
+- Each task "type" must be one of: "theory", "practice", "revision", "project", "mock".
+- Return ONLY a valid JSON array (no markdown fences, no extra text) with this exact shape:
+[
+  {
+    "day": 1,
+    "label": "${labelPrefix} 1",
+    "title": "Topic / Milestone Title",
+    "focus": "One concise sentence describing what will be achieved in this phase.",
+    "tasks": [
+      { "time": "1 hr 30 mins/day", "task": "Specific actionable study task", "type": "theory", "completed": false }
+    ]
+  }
+]`;
+
+  const allowedTypes = new Set(['theory', 'practice', 'revision', 'mock', 'project']);
 
   try {
     const { result } = await generateContentStrict(prompt);
     const responseText = result.text;
     const cleanJson = responseText.replace(/```json/g, '').replace(/```/g, '').trim();
     const parsed = JSON.parse(cleanJson);
-    if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+    if (Array.isArray(parsed) && parsed.length > 0) {
+      const schedule = parsed.map((item, idx) => ({
+        day: Number(item.day) || idx + 1,
+        label: String(item.label || `${labelPrefix} ${idx + 1}`).toUpperCase(),
+        title: String(item.title || `${labelPrefix} ${idx + 1}`),
+        focus: String(item.focus || ''),
+        tasks: Array.isArray(item.tasks)
+          ? item.tasks.map((t) => {
+              const rawType = String(t.type || 'theory').toLowerCase().trim();
+              return {
+                time: String(t.time || '1 hr'),
+                task: String(t.task || ''),
+                type: allowedTypes.has(rawType) ? rawType : 'practice',
+                completed: false,
+              };
+            })
+          : [],
+      }));
+      return { schedule, durationLabel, effectiveDays };
+    }
     throw new Error('Parsed response is not a valid JSON study plan array');
   } catch (err) {
     console.error('AI Study Plan Error:', err.message);

@@ -133,16 +133,20 @@ export const generateQuizController = async (req, res, next) => {
 // @route POST /api/ai/study-plan
 export const generateStudyPlanController = async (req, res, next) => {
   try {
-    const { goal, examDate, availableHoursPerDay, skillLevel } = req.body;
-    const schedule = await generateAIStudyPlan({ goal, examDate, availableHoursPerDay, skillLevel });
+    const { goal, durationValue, durationUnit, totalDays } = req.body;
+    const { schedule, durationLabel, effectiveDays } = await generateAIStudyPlan({
+      goal,
+      durationValue,
+      durationUnit,
+      totalDays,
+    });
 
     if (!req.user) {
       return res.status(200).json({
         success: true,
         studyPlan: {
           goal,
-          availableHoursPerDay: Number(availableHoursPerDay) || 2,
-          skillLevel: skillLevel || 'Beginner',
+          durationLabel,
           schedule,
         },
       });
@@ -152,9 +156,8 @@ export const generateStudyPlanController = async (req, res, next) => {
     const studyPlan = await StudyPlan.create({
       user: userId,
       goal,
-      examDate: examDate ? new Date(examDate) : new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
-      availableHoursPerDay: Number(availableHoursPerDay) || 2,
-      skillLevel: skillLevel || 'Beginner',
+      durationLabel,
+      examDate: new Date(Date.now() + effectiveDays * 24 * 60 * 60 * 1000),
       schedule,
     });
 

@@ -2,6 +2,7 @@ import React, { Suspense, lazy } from 'react';
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import Navbar from './components/common/Navbar';
 import Footer from './components/common/Footer';
+import StudyToolsWidget from './components/common/StudyToolsWidget';
 import LandingPage from './pages/LandingPage';
 import { useAuth } from './context/AuthContext';
 
@@ -87,6 +88,7 @@ function App() {
       </main>
 
       {!isLearningPlayer && <Footer />}
+      <StudyToolsWidget />
     </div>
   );
 }
